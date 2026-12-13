@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 
+# List each static library once on the link line. Without this, Apple's linker warns about
+# duplicates whenever two of our libraries share a dependency. (CMake 3.29+; must precede project().)
+if(POLICY CMP0156)
+  cmake_policy(SET CMP0156 NEW)
+endif()
+
 project(
   fauxchange
   VERSION 0.0.1

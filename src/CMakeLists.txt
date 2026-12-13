@@ -10,3 +10,11 @@ add_library(fauxchange_common STATIC
 target_include_directories(fauxchange_common PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(fauxchange_common
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
+
+# engine: order book and matching. Links fauxchange_common and nothing else, so the engine
+# cannot include Boost, JSON, or logging headers even by accident.
+add_library(fauxchange_engine STATIC
+  engine/order_book.cpp)
+target_link_libraries(fauxchange_engine
+  PUBLIC fauxchange_common
+  PRIVATE fauxchange_warnings)
