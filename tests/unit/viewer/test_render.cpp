@@ -305,6 +305,33 @@ TEST_CASE("render: the state decides the marking, not the label alone", "[viewer
   CHECK(frame.cell_at("100.50").dim);
 }
 
+TEST_CASE("render: a book is drawn as live only when it is trusted, SYNCED and running",
+          "[viewer][render]") {
+  // `trustworthy` alone is not enough. A view that claims trust in any other state, or from
+  // a feed that has stopped, is a view the renderer does not believe.
+  FeedView view = synced_view();
+  SECTION("trusted but RESYNCING") {
+    view.state = SyncState::Resyncing;
+  }
+  SECTION("trusted but OUT_OF_SYNC") {
+    view.state = SyncState::OutOfSync;
+  }
+  SECTION("trusted but INITIALIZING") {
+    view.state = SyncState::Initializing;
+  }
+  SECTION("trusted and SYNCED but the feed has stopped") {
+    view.stopped = true;
+  }
+  REQUIRE(view.trustworthy);
+
+  const Frame frame = draw(view, ui_state());
+  INFO(frame.all());
+
+  CHECK(frame.contains("ORDER BOOK - STALE"));
+  CHECK(frame.contains("not live"));
+  CHECK(frame.cell_at("100.50").dim);
+}
+
 // ---------------------------------------------------------------------------------------
 // The status lines
 // ---------------------------------------------------------------------------------------
@@ -415,6 +442,43 @@ TEST_CASE("render: a stopped feed says so and why", "[viewer][render]") {
 
   CHECK(frame.contains("FEED STOPPED: TODO(phase-V): reconcile is not implemented yet."));
   CHECK(frame.contains("ORDER BOOK - STALE"));
+  // The state the feed last reported is out of date once it has stopped, so the badge says
+  // STOPPED and nothing on screen says SYNCED.
+  CHECK(frame.contains(" STOPPED "));
+  CHECK(frame.contains("STALE: feed stopped, not live"));
+  CHECK_FALSE(frame.contains("SYNCED"));
+}
+
+TEST_CASE("render: a match rate measured before a resync is shown as history", "[viewer][render]") {
+  FeedView view = synced_view();
+  view.match = MatchRate{85, 100, 20, kNow + (-std::chrono::seconds(12)), false, false};
+
+  const Frame frame = draw(view, ui_state());
+  INFO(frame.all());
+
+  CHECK(frame.contains("match bid 85% ask 100% (top 20, before resync)"));
+  CHECK(frame.cell_at("match bid").dim);
+  CHECK_FALSE(frame.cell_at("match bid").bold);
+}
+
+TEST_CASE("render: reconciles that could not be lined up with the book are counted",
+          "[viewer][render]") {
+  FeedView view = synced_view();
+  SECTION("none: nothing is said") {
+    CHECK_FALSE(draw(view, ui_state()).contains("not aligned"));
+  }
+  SECTION("some, and no comparison yet") {
+    view.reconciles_misaligned = 4;
+    const Frame frame = draw(view, ui_state());
+    INFO(frame.all());
+    CHECK(frame.contains("match n/a"));
+    CHECK(frame.contains("reconciled never | 4 checks not aligned"));
+  }
+  SECTION("some, beside a measured rate") {
+    view.match = MatchRate{100, 100, 20, kNow + (-std::chrono::seconds(3)), true};
+    view.reconciles_misaligned = 1;
+    CHECK(draw(view, ui_state()).contains("reconciled 3s ago | 1 checks not aligned"));
+  }
 }
 
 TEST_CASE("render: the header names the symbol, the exchange and the time", "[viewer][render]") {
@@ -493,6 +557,14 @@ TEST_CASE("render: DEMO mode is stated on the frame", "[viewer][render]") {
   CHECK(frame.contains("DEMO MODE - not live, not verified. Replaying recording.jsonl"));
   CHECK(frame.contains("match n/a (demo)"));
 
+  SECTION("and nothing the demo does not have is shown as a number") {
+    // No connection and no verifier: so no reconnect count and no desync record, and the
+    // clock is the recording's, not the wall's.
+    CHECK(frame.contains("msg/s replayed"));
+    CHECK_FALSE(frame.contains("reconnects"));
+    CHECK_FALSE(frame.contains("desync"));
+    CHECK(frame.contains("recorded 21:41:00 UTC"));
+  }
   SECTION("and the warning survives a narrow terminal") {
     const Frame narrow = draw(synced_view(), ui, 60, 30);
     CHECK(narrow.contains("DEMO MODE - not live, not verified."));

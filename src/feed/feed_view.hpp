@@ -28,6 +28,9 @@ struct MatchRate {
   /// When the comparison was made.
   Timestamp at;
   bool passed = false;
+  /// False when the book has been rebuilt since: the numbers describe a book that is gone,
+  /// and say nothing about the one on screen.
+  bool of_current_book = true;
 };
 
 struct FeedView {
