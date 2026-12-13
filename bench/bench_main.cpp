@@ -24,7 +24,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,11 +61,13 @@ constexpr std::string_view kUsage =
     "  --trials N  number of trials; the median is reported (default 5)\n"
     "  --seed N    seed for the generated order flow (default 1)\n";
 
-std::optional<std::uint64_t> parse_number(std::string_view text) {
+// Parses a whole non-negative number. Returns false, leaving `out` untouched, on anything else.
+bool parse_number(std::string_view text, std::uint64_t& out) {
   std::uint64_t value = 0;
   const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-  if (error != std::errc{} || end != text.data() + text.size()) return std::nullopt;
-  return value;
+  if (error != std::errc{} || end != text.data() + text.size()) return false;
+  out = value;
+  return true;
 }
 
 // A fixed linear congruential generator, so the order flow for a given seed is identical on
@@ -205,14 +206,14 @@ int main(int argc, char** argv) {
       return 0;
     }
 
-    const std::optional<std::uint64_t> value =
-        i + 1 < argc ? parse_number(argv[i + 1]) : std::nullopt;
-    if (arg == "--orders" && value && *value > 0) {
-      options.orders = static_cast<std::size_t>(*value);
-    } else if (arg == "--trials" && value && *value > 0) {
-      options.trials = static_cast<std::size_t>(*value);
-    } else if (arg == "--seed" && value) {
-      options.seed = *value;
+    std::uint64_t value = 0;
+    const bool has_value = i + 1 < argc && parse_number(argv[i + 1], value);
+    if (arg == "--orders" && has_value && value > 0) {
+      options.orders = static_cast<std::size_t>(value);
+    } else if (arg == "--trials" && has_value && value > 0) {
+      options.trials = static_cast<std::size_t>(value);
+    } else if (arg == "--seed" && has_value) {
+      options.seed = value;
     } else {
       std::fprintf(stderr, "bench: bad argument: %s\n\n%s", argv[i], kUsage.data());
       return 2;
