@@ -1,7 +1,8 @@
 # fauxchange
 
-A terminal order-book viewer that follows a live crypto exchange's public feed, checks its
-local book against the exchange, and never shows a stale book as if it were live.
+A terminal order-book viewer, in progress. The goal: follow a live crypto exchange's public
+feed, check the local book against the exchange, and never show a stale book as if it were
+live. Today it replays a recording; live mode is not finished.
 
 > fauxchange is an independent open-source project. It is not affiliated with, endorsed by,
 > or connected to Binance, Binance.US, or any other exchange. It reads public market data
@@ -28,10 +29,11 @@ What works today:
   client for depth snapshots, both with the exchange's address taken from the config file.
   Tested against a local TLS server, and used to record the fixture below.
 - **A capture tool** that records raw depth diffs, trades and snapshots into a fixture file.
-- **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and five hand-written
+- **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and seven hand-written
   scenarios (a snapshot that is too old, a gap, duplicates, and so on).
-- **The specification of the missing logic.** 92 tests that say exactly what book sync and
-  the verifier must do. They compile, and each fails with a `TODO(phase-V)` message.
+- **The specification of the missing logic.** 76 tests that say what book sync and the
+  verifier must do, and 23 more for the glue that calls them. They compile, and each fails
+  with a `TODO(phase-V)` message.
 
 What does not work yet:
 
@@ -65,8 +67,10 @@ cmake --build build --parallel
 |---|---|
 | `q` | quit |
 | `+` / `-` | more or fewer depth levels |
-| `s` | switch to the next configured symbol (live mode) |
-| `r` | force a resync |
+| `s` | switch to the next configured symbol (live mode; at most once a second) |
+| `r` | force a resync (live mode acts on it at most once every 10 seconds) |
+
+The size bars beside the ladder need a terminal wider than 80 columns.
 
 In DEMO mode the sync states are scripted: the book starts INITIALIZING, becomes SYNCED,
 and goes OUT_OF_SYNC when the recording ends, then starts over. Press `r` to see what a

@@ -10,8 +10,8 @@ documented "Managing a Local Order Book" procedure, which is quoted in full at t
 `book_sync.hpp`.
 
 It is pure logic. It links `fauxchange_common` only, does no I/O, and reads no clock. The
-driver in `src/feed/live_feed.cpp` owns the connections and feeds it diffs and snapshots on
-one thread.
+driver (`src/feed/feed_driver.cpp`, run by `src/feed/live_feed.cpp`, which owns the
+connections) feeds it diffs and snapshots on one thread.
 
 ## Specification
 
@@ -29,7 +29,8 @@ A suggested order, each step making a few more tests pass:
 2. `on_snapshot`: the snapshot becomes the book, buffered diffs that end at or before it are
    dropped, the rest are applied. Zero quantity removes a level; anything else replaces it.
 3. `view`, `best_bid`, `best_ask`, `level_count`.
-4. `SnapshotOutcome::TooOld` and `DiffOutcome::Stale`.
+4. `SnapshotOutcome::TooOld` (a snapshot from too far back, one a single update short, and
+   one that would have to bridge a hole among the buffered diffs) and `DiffOutcome::Stale`.
 5. `DiffOutcome::Gap`: discard the book, keep the diff that revealed the gap as the first
    buffered event, and resync from the next snapshot.
 6. `reset` and `erase_level`.
@@ -39,8 +40,18 @@ A suggested order, each step making a few more tests pass:
 ## Left open on purpose
 
 Two details the documented procedure is not consistent about, described in
-`docs/DESIGN.md` under "Open questions for the feed". The tests accept either reading:
+`docs/DESIGN.md` under "Open questions for the feed":
 
-- a diff whose final update ID equals the book's update ID;
+- a diff whose final update ID equals the book's update ID. The test accepts either
+  `Applied` or `Stale`;
 - a snapshot whose `lastUpdateId` is exactly one less than the first buffered diff's first
-  update ID.
+  update ID. No test covers this case.
+
+## Decided for you, and yours to reverse
+
+One place where the tests took a side. The exchange's site says a diff that overlaps the
+book's update ID and runs past it is applied; the older copy of the docs on the exchange's
+GitHub says each diff must start exactly one after the previous one ended. The tests follow
+the site. Two tests depend on it: "a diff that overlaps the book's update ID and runs past
+it is applied" and "a diff that arrives early is a gap" (which replays the overlapping diff
+on its way). See open question 4 in `docs/DESIGN.md`.

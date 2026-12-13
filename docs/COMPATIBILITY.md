@@ -47,6 +47,10 @@ project is developed:
 If an exchange does not serve your location, configure one that does. This project does
 not document ways around a regional block.
 
+Two market-data-only hosts, `data-api.binance.vision` and `data-stream.binance.vision`, also
+answered from that address on that day. Nothing in the feed reads them, and they are not the
+default: they carry the data of the exchange that declined the location.
+
 **Docs baseline for the feed.** <https://docs.binance.us>, retrieved 2026-12-13, whose
 latest change-log entry is dated 2026-12-08. Each row was also exercised against the live
 service that day.
@@ -57,7 +61,7 @@ service that day.
 | Combined stream | `/stream?streams=<streamName1>/<streamName2>`; events arrive wrapped as `{"stream": "<streamName>", "data": <rawPayload>}`. Symbols in stream names are lower case. | `combined_stream_target`, `parse_stream_message` |
 | Depth diff stream | `<symbol>@depth@100ms` or `<symbol>@depth` (1000 ms). Fields `e` (`depthUpdate`), `E` event time, `s` symbol, `U` first update ID, `u` final update ID, `b` bids, `a` asks. | `depth_stream_name`, `parse.cpp` |
 | Trade stream | `<symbol>@trade`. Fields `e` (`trade`), `E` event time, `s` symbol, `t` trade ID, `p` price, `q` quantity, `T` trade time, `m` whether the buyer is the maker, `M` to be ignored. | `trade_stream_name`, `parse.cpp` |
-| Keeping a local book | The eight-step "Managing a Local Order Book" procedure. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` (owner-written, not implemented yet) |
+| Keeping a local book | The seven-step "Managing a Local Order Book" procedure and its update rule. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` (owner-written, not implemented yet) |
 | Error body | `{"code": <int>, "msg": "<text>"}` | `parse_depth_snapshot` |
 
 The feed asks for one combined stream per symbol, carrying the depth diff stream and the
@@ -188,8 +192,9 @@ status is `UNVERIFIED` until the conformance scripts have run.
 
 ## Unverified
 
-Items that could not be confirmed from the docs or from a live response. Each one is also
-marked `UNVERIFIED` in the code or test it affects.
+Items that could not be confirmed from the docs or from a live response. Where an item
+affects a particular piece of code or a test, that place is marked `UNVERIFIED` and named in
+brackets. Items 11 to 13 are about the service as a whole and have no single place to mark.
 
 1. **Unknown paths.** fauxchange returns `404` with a small HTML body. That is what
    `data-api.binance.vision` does. The main host, `api.binance.com`, could not be reached
@@ -224,7 +229,10 @@ From the feed (Phase V):
    session contains none. (`src/feed/verifier/reconcile.hpp`)
 10. **Two boundary cases the documented procedure words inconsistently:** a diff whose `u`
     equals the book's update ID, and a snapshot whose `lastUpdateId` is exactly one less
-    than the first buffered `U`. Both are open questions in DESIGN.md.
+    than the first buffered `U`. Both are open questions in DESIGN.md. A third point: the
+    site's procedure accepts a diff that overlaps the book's update ID, while the copy of
+    the docs on the exchange's GitHub (last updated in 2024) requires each diff's `U` to
+    equal the previous `u` + 1. The tests follow the site.
     (`src/feed/book_sync/book_sync.hpp`)
 11. **Port 443 for the stream host.** `wss://stream.binance.us:443` accepted a connection
     during the reachability check. Only port 9443 is documented, and it is the default.

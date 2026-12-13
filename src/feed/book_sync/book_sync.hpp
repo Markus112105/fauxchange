@@ -41,8 +41,8 @@
 // ---------------------------------------------------------------------------------------
 // How that maps onto this interface
 // ---------------------------------------------------------------------------------------
-// BookSync does no I/O and reads no clock. The driver (src/feed/live_feed.cpp) owns the
-// connections and calls in:
+// BookSync does no I/O and reads no clock. The driver (src/feed/feed_driver.cpp, run by
+// src/feed/live_feed.cpp, which owns the connections) calls in:
 //
 //   - on_diff() for every depth diff, in the order received (steps 2 and 7);
 //   - on_snapshot() with a REST snapshot whenever wants_snapshot() is true (steps 3 to 7);
@@ -58,6 +58,13 @@
 //   - a diff whose u equals the book's update ID exactly (the text says "less than" in one
 //     place and "<=" in another);
 //   - a snapshot whose lastUpdateId is exactly one less than the first buffered U.
+//
+// One thing the tests do take a side on: a diff that overlaps the book's update ID and runs
+// past it is applied, as the text above says. The copy of these docs on the exchange's
+// GitHub (last updated in 2024) has the older, stricter sentence, "each new event's U
+// should be equal to the previous event's u+1". Also note that step 5's "should have the
+// snapshot's lastUpdateId within its [U;u] range" does not hold in the recorded fixture: the
+// first diff applied there starts at lastUpdateId + 1, which the update rule accepts.
 
 #include "feed/types.hpp"
 

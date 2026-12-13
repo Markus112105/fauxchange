@@ -73,7 +73,7 @@ fail with clear TODO messages.
 A terminal order-book viewer that follows a real exchange's public feed, keeps a local book,
 verifies it against the exchange, and shows on screen whether the book can be trusted.
 
-Built (everything here is tested, and none of it is owner-written):
+Built and tested (none of it is owner-written):
 
 - [x] Reachability check from the development machine, and a default exchange chosen from
       it. See Findings.
@@ -88,18 +88,26 @@ Built (everything here is tested, and none of it is owner-written):
 - [x] Fixture file format (`src/feed/fixture.hpp`) and `tools/capture`, which records raw
       diffs, trades and snapshots from the configured exchange.
 - [x] `tests/fixtures`: one recorded session (119 s of BTCUSDT from binance.us, with eleven
-      reference snapshots) and five hand-written scenarios.
+      reference snapshots) and seven hand-written scenarios.
 - [x] `src/feed/book_sync` and `src/feed/verifier`: interfaces, placeholder bodies that
       throw `NotImplemented`, and their specification as tests that fail with a TODO message.
-- [x] `FeedDriver` and `LiveFeed`: the glue that calls book sync and the verifier, on one
-      thread, from a queue the network thread fills. The driver's tests fail until the
-      owner-written code exists.
 - [x] `src/viewer`: depth ladder (asks above, bids below, size bars, running totals), spread
       and mid price, trade tape colored by aggressor side, status bar (sync state, match
       rate, messages per second, last reconcile, reconnect count), keys `q`, `+`/`-`, `s`,
-      `r`. A book that is not SYNCED is dimmed and marked STALE. Fixed frame rate.
+      `r`. A book that is not SYNCED is dimmed and marked STALE. Fixed frame rate. The size
+      bars need a terminal wider than 80 columns and reach full width at 96.
 - [x] DEMO mode: `viewer --demo <fixture>` replays a fixture through a placeholder book in
       `src/viewer/demo`, labeled DEMO on every frame.
+
+Checked by running them, with no automated test: the viewer's frame loop and key handling
+(`run_app`), the DEMO replay thread, the command line of `viewer`, and `tools/capture`.
+
+Written, never run (it calls the owner-written code, so it cannot run until that exists):
+
+- [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 23
+      tests are in the failing set, and its logic has been checked by reading only.
+- [ ] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
+      the driver. It compiles; it has no automated test and has never executed.
 
 To do (owner implements):
 
@@ -147,23 +155,34 @@ green without needing the next.
   `wss://stream.binance.com` answers 451 to the WebSocket handshake on ports 9443 and 443.
   `https://api.binance.us` answers 200, and `wss://stream.binance.us:9443` connects and
   delivers depth diffs and trades. The default config points at binance.us.
+- Also probed that day: the market-data-only hosts `data-api.binance.vision` and
+  `data-stream.binance.vision` answered. They were not chosen and nothing reads them. They
+  carry the data of the exchange that declined this location, and whether using them from
+  here is within that exchange's terms is the owner's call, not something to assume.
+- Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
+  `ubuntu:24.04` container) had no warnings and the must-pass tests passed, at the commit
+  before the review fixes. The fixes that followed have been built and tested on macOS only.
 - Docs baseline for the feed: `https://docs.binance.us`, retrieved 2026-12-13 (latest
   change-log entry 2026-12-08). The GitHub copy of those docs was last updated in 2024 and
   was not used.
 - The `limit=5000` depth snapshot at the start of the recorded fixture (BTCUSDT on
   binance.us) holds 501 bids and 1403 asks, well under the limit on both sides: on that day
   the whole book fit in one snapshot.
-- In the recorded fixture a correctly synced book equals all eleven reference snapshots
-  over their full 100 levels per side, and each of those snapshots arrived at exactly the
-  update ID the stream had reached. That is one quiet two-minute sample.
+- In the recorded fixture each of the eleven reference snapshots has a `lastUpdateId` equal
+  to the final update ID of the last diff recorded before it. This can be read from the
+  file. It is one quiet two-minute sample.
+- The recorded-session tests expect a correctly synced book to equal those snapshots. That
+  expectation came from throwaway code (see [DECISIONS.md](DECISIONS.md), entry 27), not
+  from anything in this repository. It is the owner's implementation that will confirm it
+  or show the tests wrong.
 - OpenSSL is now a build dependency (3.0 or newer). FTXUI 7.0.3 is fetched and pinned like
   the other libraries.
 
 **Not in this phase.** Later items. None of them is built, stubbed, or scaffolded.
 
 - An order-book heatmap panel in the viewer.
-- A second and a third exchange (Coinbase, Kraken), verified with the checksums those
-  exchanges publish.
+- A second and a third exchange (Coinbase, Kraken), using their checksums where the exchange
+  provides one.
 - Append-only recording of the feed. This becomes the Phase 4 recorder.
 - Pointing the viewer at our own mock exchange.
 - Any further work on the mock exchange phases below.
@@ -238,12 +257,15 @@ documented exceptions.
 - `GET /api/v3/depth`: default limit 100, maximum 7500 (raised on 2026-11-24).
 - Real responses to ping and time carry `x-mbx-used-weight` and `x-mbx-used-weight-1m`
   headers. fauxchange does not send them yet.
-- OpenSSL is not linked yet because nothing uses it. OpenSSL 4 is what Homebrew installs
-  today; use the `EVP_MAC` API, which exists in both OpenSSL 3 and 4.
-- The Spot Testnet is unreachable from the development machine (HTTP 451). The conformance
-  scripts need another network location for signed endpoints. Public endpoints can be
-  diffed against the market-data-only host `https://data-api.binance.vision`, which is
-  reachable.
+- OpenSSL is linked by the feed clients since Phase V; the server does not use it yet.
+  OpenSSL 4 is what Homebrew installs today; use the `EVP_MAC` API, which exists in both
+  OpenSSL 3 and 4.
+- The Spot Testnet is unreachable from the development machine (HTTP 451), so the
+  conformance scripts for signed endpoints cannot be run from there. No way around the
+  block is to be used; how that check gets done is open and is the owner's decision. The
+  market-data-only host `https://data-api.binance.vision` answered public requests from the
+  same machine; whether to rely on it from a location the main API declines is the owner's
+  call as well.
 
 ---
 
@@ -285,11 +307,11 @@ minutes and receives execution reports for its orders.
 
 ## Phase 4 — Record and replay
 
-- [ ] Recorder (separate binary): connects to a real exchange's public streams for chosen
+- [ ] Recorder (separate binary): connects to real Binance public streams for chosen
       symbols, writes depth snapshot + depth diffs + trades to an append-only log with
       receive timestamps and sequence numbers. Validates update-ID continuity and flags gaps.
-      **The recorder reuses `src/feed`**: the WebSocket and REST clients, the parser, the
-      config, and `BookSync` for the continuity check. It does not get clients of its own.
+      Note from Phase V: **the recorder reuses `src/feed`** (the clients, the parser and the
+      config) and does not get clients of its own.
 - [ ] Log format: documented, versioned, compact binary with a human-readable dump tool.
 - [ ] Replay: virtual clock drives the log at 1x, Nx, or as-fast-as-possible. Market streams
       are re-emitted to clients from the log.
@@ -310,9 +332,8 @@ every run, on both Linux and macOS.
   trades and aggTrades for spot. They do not include depth diffs or order book snapshots.
   The recorder is the only source of replayable depth data. The README must say so when
   replay ships.
-- The public streams may also be blocked from some locations, as the Testnet is. Check that
-  the recorder can reach `wss://stream.binance.com` or `wss://data-stream.binance.vision`
-  from wherever it will run before designing around it.
+- The public streams may also be blocked from some locations, as the Testnet is. Check
+  which exchange serves the place the recorder will run from before designing around one.
 
 **Findings (from Phase V)**
 
