@@ -24,12 +24,14 @@
 #include <boost/asio/io_context.hpp>
 
 #include <atomic>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -133,7 +135,11 @@ std::string_view trimmed(std::string_view text) {
 
 int run(const Options& options) {
   const feed::FeedConfig config = feed::load_feed_config(options.config_path);
-  const std::string symbol = options.symbol.empty() ? config.symbols.front() : options.symbol;
+  std::string symbol = options.symbol.empty() ? config.symbols.front() : options.symbol;
+  // Stream names are lower case and REST symbols upper case; both are built from this.
+  for (char& character : symbol) {
+    character = static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
+  }
   const auto reference_limit = options.snapshot_limit > 0
                                    ? static_cast<std::size_t>(options.snapshot_limit)
                                    : config.reconcile.snapshot_limit;
@@ -187,6 +193,18 @@ int run(const Options& options) {
     const auto keep_running = asio::make_work_guard(io);
     io.run();
   });
+  // Stops the network thread on every way out of this function. An exception from the writer
+  // (a full disk, say) would otherwise unwind past a running thread and end the process
+  // without its message.
+  const auto stop_network = [&] {
+    ws.stop();
+    io.stop();
+    if (network.joinable()) network.join();
+  };
+  struct Finally {
+    std::function<void()> action;
+    ~Finally() { action(); }
+  } const stop_on_exit{stop_network};
   ws.start(stream_target);
 
   using SteadyClock = std::chrono::steady_clock;
@@ -256,9 +274,7 @@ int run(const Options& options) {
     }
   }
 
-  ws.stop();
-  io.stop();
-  network.join();
+  stop_network();
 
   std::error_code ignored;
   const auto bytes = std::filesystem::file_size(options.out_path, ignored);
