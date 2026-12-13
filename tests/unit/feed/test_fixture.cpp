@@ -155,7 +155,7 @@ TEST_CASE("fixture: every file in tests/fixtures loads and every record parses",
       }
     }
   }
-  CHECK(files == 6);
+  CHECK(files == 8);
 }
 
 TEST_CASE("fixture: the recorded session holds what the README says it holds", "[fixture]") {

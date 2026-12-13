@@ -134,6 +134,22 @@ TEST_CASE("reconcile: books at different update IDs are not compared", "[verifie
   CHECK_FALSE(report.passed);  // not a failure either: there is simply no verdict
 }
 
+TEST_CASE("reconcile: a book behind the reference is not compared either", "[verifier][feedspec]") {
+  // The other direction: the reference is three updates ahead of the book. This is the
+  // common one in practice, when a snapshot arrives before the diffs that lead up to it.
+  const BookView book = local(with_quantity(bid_ladder(8), "100.00", "7.0"), ask_ladder(8), 997);
+
+  const ReconcileReport report = reconcile(book, reference(), kTop5);
+
+  CHECK(report.status == ReconcileStatus::Misaligned);
+  CHECK(report.local_update_id == 997);
+  CHECK(report.reference_update_id == kUpdateId);
+  CHECK(report.bids == SideMatch{0, 0});
+  CHECK(report.asks == SideMatch{0, 0});
+  CHECK(report.ghosts.empty());
+  CHECK_FALSE(report.passed);
+}
+
 TEST_CASE("reconcile: a reference at the book's own update ID is compared now",
           "[verifier][feedspec]") {
   CHECK(align(kUpdateId, kUpdateId) == AlignmentDecision::CompareNow);
@@ -305,15 +321,30 @@ TEST_CASE("reconcile: a local level beyond the reference's last price is kept",
   CHECK(report.passed);
 }
 
-TEST_CASE("reconcile: the last price the reference covers is still inside its range",
+TEST_CASE("reconcile: a level one tick inside the reference's last price is a ghost",
           "[verifier][feedspec]") {
-  // The reference's last bid is 93.00. A local level there with a different size is a plain
-  // mismatch outside the window; a local level one tick better than it is a ghost.
-  const BookView book = local(with_bid(bid_ladder(8), "93.01"));
+  // The reference's last bid is 93.00 and its last ask 108.00. A local level one tick better
+  // than those is inside the range the reference covers, and the reference does not have
+  // it.
+  const BookView book = local(with_bid(bid_ladder(8), "93.01"), with_ask(ask_ladder(8), "107.99"));
 
   const ReconcileReport report = reconcile(book, reference(), kTop5);
 
-  CHECK(report.ghosts == std::vector<GhostLevel>{{BookSide::Bid, price("93.01")}});
+  CHECK(report.ghosts ==
+        std::vector<GhostLevel>{{BookSide::Bid, price("93.01")}, {BookSide::Ask, price("107.99")}});
+}
+
+TEST_CASE("reconcile: a level one tick beyond the reference's last price is kept",
+          "[verifier][feedspec]") {
+  // The same book moved two ticks out: 92.99 and 108.01 are past the reference's last
+  // prices, where it says nothing. Together with the case above this fixes the edge of the
+  // range to the reference's last price on each side.
+  const BookView book = local(with_bid(bid_ladder(8), "92.99"), with_ask(ask_ladder(8), "108.01"));
+
+  const ReconcileReport report = reconcile(book, reference(), kTop5);
+
+  CHECK(report.ghosts.empty());
+  CHECK(report.passed);
 }
 
 TEST_CASE("reconcile: ghosts are listed bids first, best price first", "[verifier][feedspec]") {

@@ -1,0 +1,17 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"Update IDs go missing while diffs are still being buffered. A snapshot from before the hole cannot be used, however well it fits the diffs before it. One from after the hole can."}
+
+# 0, 1: two buffered diffs that follow one another.
+{"kind":"stream","t":6000000,"data":{"e":"depthUpdate","E":6000,"s":"TESTUSDT","U":601,"u":603,"b":[["60.00","1.0"]],"a":[]}}
+{"kind":"stream","t":6100000,"data":{"e":"depthUpdate","E":6100,"s":"TESTUSDT","U":604,"u":606,"b":[],"a":[["61.00","1.0"]]}}
+# 2: [609,610]. Updates 607 and 608 never arrived: a hole among the buffered diffs.
+{"kind":"stream","t":6200000,"data":{"e":"depthUpdate","E":6200,"s":"TESTUSDT","U":609,"u":610,"b":[["59.00","2.0"]],"a":[]}}
+# 3: a snapshot as of 604. It lies inside record 1, so on its own it could be joined to the
+#    stream. But the book it starts cannot get past 606: the next diff begins at 609. A book
+#    that applies record 2 anyway ends at 610 with two updates missing.
+{"kind":"snapshot","t":6250000,"limit":5000,"data":{"lastUpdateId":604,"bids":[["60.00","1.0"],["58.00","1.0"]],"asks":[["61.00","3.0"],["62.00","1.0"]]}}
+# 4: [611,612] follows record 2 directly. It removes the ask at 62.00.
+{"kind":"stream","t":6300000,"data":{"e":"depthUpdate","E":6300,"s":"TESTUSDT","U":611,"u":612,"b":[],"a":[["62.00","0.0"]]}}
+# 5: a snapshot as of 610, after the hole. Everything buffered up to and including record 2
+#    ends at or before it and is discarded; record 4 is applied on top.
+{"kind":"snapshot","t":6350000,"limit":5000,"data":{"lastUpdateId":610,"bids":[["60.00","1.0"],["59.00","2.0"],["58.00","1.0"]],"asks":[["61.00","1.0"],["62.00","1.0"]]}}

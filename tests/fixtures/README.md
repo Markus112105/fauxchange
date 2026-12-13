@@ -58,6 +58,8 @@ skipping the meta line.
 | `synthetic/snapshot_too_old.jsonl` | A snapshot older than the first buffered diff, then a usable one. |
 | `synthetic/snapshot_ahead.jsonl` | A snapshot newer than everything buffered; diffs it already covers arrive afterwards. |
 | `synthetic/gap.jsonl` | Missing update IDs, and the resync that follows. |
+| `synthetic/buffered_gap.jsonl` | Update IDs missing among the buffered diffs: a snapshot from before the hole, then one from after it. |
+| `synthetic/one_update_missing.jsonl` | Exactly one update ID missing, before the first buffered diff and between two diffs. |
 | `synthetic/out_of_order_and_duplicates.jsonl` | Repeated, late, overlapping, and early diffs. |
 
 The prices in these files are made up and so is the symbol (`TESTUSDT`).
