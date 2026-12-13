@@ -160,8 +160,9 @@ green without needing the next.
   carry the data of the exchange that declined this location, and whether using them from
   here is within that exchange's terms is the owner's call, not something to assume.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
-  `ubuntu:24.04` container) had no warnings and the must-pass tests passed, at the commit
-  before the review fixes. The fixes that followed have been built and tested on macOS only.
+  `ubuntu:24.04` container) had no warnings and all 159 must-pass tests passed at commit
+  `1b10018`, which includes the review fixes. The feed and engine specifications failed
+  there as they do on macOS.
 - Docs baseline for the feed: `https://docs.binance.us`, retrieved 2026-12-13 (latest
   change-log entry 2026-12-08). The GitHub copy of those docs was last updated in 2024 and
   was not used.
