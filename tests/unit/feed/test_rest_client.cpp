@@ -23,6 +23,7 @@ using fauxchange::VirtualClock;
 using fauxchange::feed::HttpResult;
 using fauxchange::feed::RestClient;
 using fauxchange::feed::RestClientConfig;
+using fauxchange::feed::test::make_test_certificate;
 using fauxchange::feed::test::TestHttpResponse;
 using fauxchange::feed::test::TlsTestServer;
 using fauxchange::feed::test::unused_port;
@@ -131,6 +132,20 @@ TEST_CASE("rest client: refuses a server whose certificate it does not trust", "
   CHECK(server.requests().empty());  // the request was never sent
 }
 
+TEST_CASE("rest client: refuses a certificate issued for another host name", "[rest_client]") {
+  // The certificate is trusted (it is the CA file the client is given), and it is valid. It
+  // is for a different host, which is what a misdirected connection looks like.
+  TlsTestServer server([](const std::string&) { return TestHttpResponse{200, kDepthBody, {}, {}}; },
+                       make_test_certificate("DNS:elsewhere.test"));
+
+  const HttpResult result = get(server.port(), server.ca_file(), kDepthTarget);
+
+  CHECK_FALSE(result.ok());
+  CHECK(result.status == 0);
+  CHECK_FALSE(result.error.empty());
+  CHECK(server.requests().empty());  // the request was never sent
+}
+
 TEST_CASE("rest client: reports a refused connection", "[rest_client]") {
   TlsTestServer certificate_source([](const std::string&) { return TestHttpResponse{}; });
 
@@ -138,6 +153,9 @@ TEST_CASE("rest client: reports a refused connection", "[rest_client]") {
 
   CHECK(result.status == 0);
   CHECK_FALSE(result.error.empty());
+  // A failure is stamped like an answer. The feed schedules its retry from this time, so a
+  // zero here would make every retry look overdue.
+  CHECK(result.received_at == kFixedTime);
 }
 
 TEST_CASE("rest client: gives up when the server is too slow", "[rest_client]") {

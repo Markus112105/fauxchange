@@ -71,7 +71,7 @@ std::string drain(BIO* bio) {
 
 }  // namespace
 
-TestCertificate make_test_certificate() {
+TestCertificate make_test_certificate(const std::string& alt_names) {
   const std::unique_ptr<EVP_PKEY, KeyDeleter> key(EVP_EC_gen("P-256"));
   require(key != nullptr, "EVP_EC_gen");
   const std::unique_ptr<X509, CertDeleter> cert(X509_new());
@@ -93,7 +93,7 @@ TestCertificate make_test_certificate() {
   X509_NAME_free(name);
   require(named, "setting the certificate name");
 
-  add_extension(cert.get(), NID_subject_alt_name, "DNS:localhost,IP:127.0.0.1");
+  add_extension(cert.get(), NID_subject_alt_name, alt_names.c_str());
   add_extension(cert.get(), NID_basic_constraints, "critical,CA:TRUE");
   require(X509_sign(cert.get(), key.get(), EVP_sha256()) > 0, "X509_sign");
 
@@ -146,12 +146,20 @@ std::uint16_t unused_port() {
   // The acceptor closes here, so connecting to the port is refused.
 }
 
-TlsTestServer::TlsTestServer(HttpHandler handler) : TlsTestServer(std::move(handler), nullptr) {}
+TlsTestServer::TlsTestServer(HttpHandler handler)
+    : TlsTestServer(std::move(handler), nullptr, make_test_certificate()) {}
 
-TlsTestServer::TlsTestServer(WsScript script) : TlsTestServer(nullptr, std::move(script)) {}
+TlsTestServer::TlsTestServer(WsScript script)
+    : TlsTestServer(nullptr, std::move(script), make_test_certificate()) {}
 
-TlsTestServer::TlsTestServer(HttpHandler handler, WsScript script)
-    : certificate_(make_test_certificate()),
+TlsTestServer::TlsTestServer(HttpHandler handler, TestCertificate certificate)
+    : TlsTestServer(std::move(handler), nullptr, std::move(certificate)) {}
+
+TlsTestServer::TlsTestServer(WsScript script, TestCertificate certificate)
+    : TlsTestServer(nullptr, std::move(script), std::move(certificate)) {}
+
+TlsTestServer::TlsTestServer(HttpHandler handler, WsScript script, TestCertificate certificate)
+    : certificate_(std::move(certificate)),
       ca_file_(certificate_.certificate_pem),
       handler_(std::move(handler)),
       script_(std::move(script)),
