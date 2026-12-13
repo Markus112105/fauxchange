@@ -12,6 +12,12 @@ add_executable(unit_tests
   engine/test_resting_orders.cpp
   engine/test_time_in_force.cpp
   feed/support/tls_test_server.cpp
+  # The book-sync and verifier specification. These fail until Phase V is implemented.
+  feed/test_book_sync.cpp
+  feed/test_invariants.cpp
+  feed/test_reconcile.cpp
+  feed/test_sync_state_machine.cpp
+  feed/test_verifier_history.cpp
   feed/test_endpoints.cpp
   feed/test_feed_config.cpp
   feed/test_feed_plumbing.cpp
@@ -34,8 +40,11 @@ target_link_libraries(unit_tests
     Catch2::Catch2WithMain)
 
 # Register every TEST_CASE with CTest, split by label:
-#   ctest -LE engine   everything that must pass today
-#   ctest -L engine    the engine specification, which fails until Phase 1 is implemented
+#   ctest -LE "engine|feedspec"   everything that must pass today
+#   ctest -L engine               the engine specification, which fails until Phase 1
+#   ctest -L feedspec             the book-sync and verifier specification, which fails
+#                                 until Phase V
 include(Catch)
-catch_discover_tests(unit_tests TEST_SPEC "~[engine]" PROPERTIES LABELS "unit")
+catch_discover_tests(unit_tests TEST_SPEC "~[engine]~[feedspec]" PROPERTIES LABELS "unit")
 catch_discover_tests(unit_tests TEST_SPEC "[engine]" PROPERTIES LABELS "engine")
+catch_discover_tests(unit_tests TEST_SPEC "[feedspec]" PROPERTIES LABELS "feedspec")

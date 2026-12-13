@@ -28,6 +28,19 @@ target_link_libraries(fauxchange_api
   PUBLIC fauxchange_common Boost::headers Threads::Threads
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
 
+# feed_core: the local order book and its verifier. Pure logic with the same rule as the
+# engine: it links fauxchange_common and nothing else, so it cannot do I/O, parse JSON, or
+# include Boost even by accident. The bodies are written by the project owner (CLAUDE.md).
+add_library(fauxchange_feed_core STATIC
+  feed/book_sync/book_sync.cpp
+  feed/verifier/history.cpp
+  feed/verifier/invariants.cpp
+  feed/verifier/reconcile.cpp
+  feed/verifier/sync_state_machine.cpp)
+target_link_libraries(fauxchange_feed_core
+  PUBLIC fauxchange_common
+  PRIVATE fauxchange_warnings)
+
 # feed: reading a real exchange's public market data. TLS WebSocket and REST clients, the
 # wire-format parser, config, and fixture files. This is where the feed's I/O lives.
 add_library(fauxchange_feed STATIC
@@ -39,7 +52,13 @@ add_library(fauxchange_feed STATIC
   feed/tls.cpp
   feed/ws_client/ws_client.cpp)
 target_link_libraries(fauxchange_feed
-  PUBLIC fauxchange_common Boost::headers OpenSSL::SSL OpenSSL::Crypto Threads::Threads
+  PUBLIC
+    fauxchange_common
+    fauxchange_feed_core
+    Boost::headers
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    Threads::Threads
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
 
 # The server binary. main.cpp only wires the libraries together.
