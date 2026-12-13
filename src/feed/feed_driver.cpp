@@ -65,6 +65,13 @@ void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
       SnapshotRequest{*sync_request_, SnapshotPurpose::Sync, config_.sync_snapshot_limit});
 }
 
+// Schedules the next sync snapshot request after one that did not produce a book. The wait
+// doubles each time this happens in a row.
+void FeedDriver::retry_sync_later(Timestamp at) {
+  next_sync_request_at_ = at + retry_delay_;
+  retry_delay_ = std::min(retry_delay_ * 2, kSnapshotRetryMax);
+}
+
 void FeedDriver::check_invariants(Timestamp at) {
   BookFacts facts;
   if (const auto bid = book_.best_bid()) facts.best_bid = bid->price;
@@ -106,6 +113,7 @@ void FeedDriver::compare(const DepthSnapshot& reference, Timestamp at) {
   const ReconcileReport report = reconcile(book_.view(), reference, reconcile_options_);
   history_.record_reconcile(report, at);
   if (report.status != ReconcileStatus::Compared) return;
+  match_is_current_ = true;
 
   if (!report.passed) {
     lose_trust(SyncEvent::VerificationFailed, DesyncCause::ReconcileFailed, at);
@@ -121,7 +129,7 @@ void FeedDriver::compare(const DepthSnapshot& reference, Timestamp at) {
 
 DriverActions FeedDriver::on_connected(Timestamp at) {
   connected_ = true;
-  last_frame_at_ = at;
+  last_message_at_ = at;
   stall_reported_ = false;
   notice_.clear();
   // A book lost to a dropped connection can be rebuilt now that there is a stream again.
@@ -141,7 +149,7 @@ DriverActions FeedDriver::on_disconnected(Timestamp at, std::string_view reason)
 
 DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) {
   DriverActions actions;
-  last_frame_at_ = received_at;
+  last_message_at_ = received_at;
   stall_reported_ = false;
   rate_.record(received_at);
   if (diff.symbol != symbol_) return actions;  // left over from before a symbol switch
@@ -172,18 +180,13 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
 }
 
 void FeedDriver::on_trade(const PublicTrade& trade, Timestamp received_at) {
-  last_frame_at_ = received_at;
+  last_message_at_ = received_at;
   stall_reported_ = false;
   rate_.record(received_at);
   if (trade.symbol != symbol_) return;
   trades_.push_front(trade);
   while (trades_.size() > config_.viewer.trade_tape_size)
     trades_.pop_back();
-}
-
-void FeedDriver::on_frame(Timestamp received_at) {
-  last_frame_at_ = received_at;
-  stall_reported_ = false;
 }
 
 DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnapshot& snapshot,
@@ -196,12 +199,14 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
       case SnapshotOutcome::Synced:
         machine_.on(SyncEvent::BookSynced);
         notice_.clear();
+        retry_delay_ = kSnapshotRetryDelay;
+        match_is_current_ = false;  // a new book: the last comparison was of the old one
         next_reconcile_at_ = at + config_.reconcile.interval;
         remember_book();
         check_invariants(at);
         break;
       case SnapshotOutcome::TooOld:
-        next_sync_request_at_ = at + kSnapshotRetryDelay;
+        retry_sync_later(at);
         break;
     }
   } else if (reference_request_ == request_id) {
@@ -222,7 +227,7 @@ DriverActions FeedDriver::on_snapshot_failed(std::uint64_t request_id, std::stri
   }
   if (sync_request_ == request_id) {
     sync_request_.reset();
-    next_sync_request_at_ = at + kSnapshotRetryDelay;
+    retry_sync_later(at);
     notice_ = "snapshot request failed: " + std::string(error);
   } else if (reference_request_ == request_id) {
     reference_request_.reset();
@@ -234,7 +239,7 @@ DriverActions FeedDriver::on_snapshot_failed(std::uint64_t request_id, std::stri
 DriverActions FeedDriver::on_tick(Timestamp now) {
   DriverActions actions;
 
-  if (connected_ && !stall_reported_ && is_stalled(last_frame_at_, now, invariant_limits_)) {
+  if (connected_ && !stall_reported_ && is_stalled(last_message_at_, now, invariant_limits_)) {
     stall_reported_ = true;
     // A silent stream cannot be told apart from a dead one, so the connection is replaced.
     // The disconnect that follows is what moves an untrusted state on; the event below is
@@ -265,6 +270,10 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
 
 DriverActions FeedDriver::request_resync(Timestamp now) {
   DriverActions actions;
+  if (last_requested_resync_at_ && now - *last_requested_resync_at_ < kRequestedResyncSpacing) {
+    return actions;
+  }
+  last_requested_resync_at_ = now;
   const bool was_trusted = machine_.trustworthy();
   start_over(now);
   if (was_trusted) history_.record_desync(DesyncCause::Requested, now);
@@ -297,6 +306,7 @@ FeedView FeedDriver::view(std::size_t max_levels, Timestamp now) {
     rate.compare_levels = reconcile_options_.compare_levels;
     rate.at = sample->at;
     rate.passed = sample->passed;
+    rate.of_current_book = match_is_current_;
     view.match = rate;
   }
   view.reconciles_compared = history_.compared_total();

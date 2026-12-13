@@ -39,14 +39,13 @@ constexpr std::chrono::milliseconds kTick{100};
 constexpr std::size_t kBatch = 256;
 // Book levels per side in a published view. The viewer shows at most this many.
 constexpr std::size_t kPublishedLevels = 50;
+// The least time between two changes of symbol. Each one opens a new connection.
+constexpr std::chrono::seconds kMinSwitchInterval{1};
 
 // What the network thread puts on the queue.
 struct StreamIn {
   Timestamp received_at;
   StreamMessage message;
-};
-struct FrameIn {
-  Timestamp received_at;
 };
 struct SnapshotIn {
   std::uint64_t epoch = 0;
@@ -66,7 +65,7 @@ struct SwitchIn {
   std::string symbol;
 };
 
-using Inbound = std::variant<StreamIn, FrameIn, SnapshotIn, ConnectionIn, ResyncIn, SwitchIn>;
+using Inbound = std::variant<StreamIn, SnapshotIn, ConnectionIn, ResyncIn, SwitchIn>;
 
 }  // namespace
 
@@ -128,9 +127,6 @@ class LiveFeed::Impl {
     handlers.on_text = [this](std::uint64_t, Timestamp received_at, std::string_view text) {
       queue_.push(StreamIn{received_at, parse_stream_message(text)});
     };
-    handlers.on_ping = [this](std::uint64_t, Timestamp received_at) {
-      queue_.push(FrameIn{received_at});
-    };
     return handlers;
   }
 
@@ -164,6 +160,9 @@ class LiveFeed::Impl {
       last.stopped = true;
       last.notice = error.what();
       published_.set(std::move(last));
+      // Nobody reads the queue from here on, so stop filling it.
+      ws_.stop();
+      queue_.close();
     }
   }
 
@@ -172,13 +171,11 @@ class LiveFeed::Impl {
       perform(driver_->on_diff(*diff, in.received_at));
     } else if (const auto* trade = std::get_if<PublicTrade>(&in.message)) {
       driver_->on_trade(*trade, in.received_at);
-    } else {
-      if (std::holds_alternative<ParseError>(in.message)) ++parse_errors_;
-      driver_->on_frame(in.received_at);
+    } else if (std::holds_alternative<ParseError>(in.message)) {
+      ++parse_errors_;
     }
+    // Anything else (a message this feed does not read) is not a sign of a live stream.
   }
-
-  void handle(FrameIn& in) { driver_->on_frame(in.received_at); }
 
   void handle(SnapshotIn& in) {
     if (in.epoch != epoch_) return;  // asked for on behalf of a symbol we have since left
@@ -202,6 +199,10 @@ class LiveFeed::Impl {
 
   void handle(SwitchIn& in) {
     if (in.symbol == driver_->symbol()) return;
+    // A held-down key must not open a connection to the exchange per key repeat.
+    const Timestamp now = clock_.now();
+    if (last_switch_at_ && now - *last_switch_at_ < kMinSwitchInterval) return;
+    last_switch_at_ = now;
     ++epoch_;
     driver_ = std::make_unique<FeedDriver>(config_, in.symbol);
     ws_.switch_target(stream_target(in.symbol));
@@ -257,6 +258,7 @@ class LiveFeed::Impl {
   std::unique_ptr<FeedDriver> driver_;
   std::uint64_t epoch_ = 0;
   std::uint64_t parse_errors_ = 0;
+  std::optional<Timestamp> last_switch_at_;
 
   std::thread network_thread_;
   std::thread feed_thread_;

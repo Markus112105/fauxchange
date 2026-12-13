@@ -63,8 +63,14 @@ struct DriverActions {
 
 class FeedDriver {
  public:
-  /// How long to wait before asking again after a snapshot that could not be used.
+  /// How long to wait before asking again after a sync snapshot that failed or could not be
+  /// used. Each further failure in a row doubles the wait, up to kSnapshotRetryMax, so a
+  /// fault that lasts does not turn into a stream of heavy requests. A sync resets it.
   static constexpr Duration kSnapshotRetryDelay = std::chrono::seconds(1);
+  static constexpr Duration kSnapshotRetryMax = std::chrono::seconds(60);
+  /// The least time between two resyncs asked for by the user. A resync costs a full
+  /// snapshot, and a held-down key asks many times a second.
+  static constexpr Duration kRequestedResyncSpacing = std::chrono::seconds(10);
   /// How long to stay away from the REST API after a 429 or 418 without a Retry-After.
   static constexpr Duration kRateLimitPause = std::chrono::seconds(60);
   /// Samples and desync events kept in the rolling history.
@@ -78,8 +84,6 @@ class FeedDriver {
   DriverActions on_disconnected(Timestamp at, std::string_view reason);
   DriverActions on_diff(const DepthDiff& diff, Timestamp received_at);
   void on_trade(const PublicTrade& trade, Timestamp received_at);
-  /// Any other frame, such as a ping. It shows the stream is alive.
-  void on_frame(Timestamp received_at);
   DriverActions on_snapshot(std::uint64_t request_id, const DepthSnapshot& snapshot, Timestamp at);
   /// The request failed. `rate_limited` is true for HTTP 429 and 418; `retry_after` is the
   /// Retry-After header, or zero when there was none.
@@ -88,7 +92,8 @@ class FeedDriver {
   /// Time has passed. Call a few times a second; this is where the periodic work happens:
   /// the stall check, the reconcile schedule, and snapshot retries.
   DriverActions on_tick(Timestamp now);
-  /// The user asked for a resync.
+  /// The user asked for a resync. Ignored within kRequestedResyncSpacing of the last one
+  /// that was acted on.
   DriverActions request_resync(Timestamp now);
 
   // --- What a reader sees ------------------------------------------------------------
@@ -108,6 +113,7 @@ class FeedDriver {
   void forget_requests();
   void remember_book();
   void maybe_request_sync(Timestamp at, DriverActions& actions);
+  void retry_sync_later(Timestamp at);
   void check_invariants(Timestamp at);
   void consider_reference(const DepthSnapshot& reference, Timestamp at);
   void compare(const DepthSnapshot& reference, Timestamp at);
@@ -124,8 +130,16 @@ class FeedDriver {
   VerifierHistory history_;
 
   bool connected_ = false;
-  Timestamp last_frame_at_;
+  // When the last depth diff or trade arrived (or the connection was made). Pings and
+  // messages the feed does not read are not counted: a stream that is connected and has
+  // stopped sending market data is the case the stall check exists for.
+  Timestamp last_message_at_;
   bool stall_reported_ = false;
+  Duration retry_delay_ = kSnapshotRetryDelay;
+  // Whether the latest comparison was made on the book as it is now, not on one that has
+  // been replaced by a resync since.
+  bool match_is_current_ = false;
+  std::optional<Timestamp> last_requested_resync_at_;
 
   std::uint64_t next_request_id_ = 1;
   std::optional<std::uint64_t> sync_request_;
