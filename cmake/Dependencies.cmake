@@ -1,8 +1,8 @@
 # Third-party dependencies.
 #
-# Boost (Asio, Beast) comes from the system package manager and is used header-only.
-# Everything else is fetched at configure time, pinned to a release archive by SHA-256 so a
-# moved tag cannot change what gets built.
+# Boost (Asio, Beast) and OpenSSL come from the system package manager; Boost is used
+# header-only. Everything else is fetched at configure time, pinned to a release archive by
+# SHA-256 so a moved tag cannot change what gets built.
 
 include(FetchContent)
 
@@ -21,6 +21,23 @@ endif()
 message(STATUS "Boost ${Boost_VERSION} (headers: ${Boost_INCLUDE_DIRS})")
 find_package(Threads REQUIRED)
 
+# OpenSSL provides TLS for the feed clients (src/feed). Homebrew does not always link it into
+# a default search path, so ask brew where it is when CMake cannot find it unaided.
+find_package(OpenSSL 3.0 QUIET)
+if(NOT OpenSSL_FOUND AND APPLE AND NOT OPENSSL_ROOT_DIR)
+  execute_process(
+    COMMAND brew --prefix openssl
+    OUTPUT_VARIABLE _brew_openssl
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE _brew_result)
+  if(_brew_result EQUAL 0 AND EXISTS "${_brew_openssl}")
+    set(OPENSSL_ROOT_DIR "${_brew_openssl}")
+  endif()
+endif()
+find_package(OpenSSL 3.0 REQUIRED)
+message(STATUS "OpenSSL ${OPENSSL_VERSION} (headers: ${OPENSSL_INCLUDE_DIR})")
+
 FetchContent_Declare(
   nlohmann_json
   URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
@@ -36,10 +53,18 @@ FetchContent_Declare(
   URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz
   URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d)
 
+# The terminal UI library for src/viewer.
+FetchContent_Declare(
+  ftxui
+  URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v7.0.3.tar.gz
+  URL_HASH SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88)
+
 set(JSON_Install OFF CACHE INTERNAL "")
 set(SPDLOG_INSTALL OFF CACHE INTERNAL "")
+set(FTXUI_ENABLE_INSTALL OFF CACHE INTERNAL "")
+set(FTXUI_QUIET ON CACHE INTERNAL "")
 
-FetchContent_MakeAvailable(nlohmann_json spdlog)
+FetchContent_MakeAvailable(nlohmann_json spdlog ftxui)
 
 if(FAUXCHANGE_BUILD_TESTS)
   FetchContent_MakeAvailable(Catch2)
@@ -62,3 +87,7 @@ fauxchange_mark_system(nlohmann_json)
 fauxchange_mark_system(spdlog)
 fauxchange_mark_system(Catch2)
 fauxchange_mark_system(Catch2WithMain)
+# FTXUI's targets are named screen, dom and component; ftxui::* are aliases for them.
+fauxchange_mark_system(screen)
+fauxchange_mark_system(dom)
+fauxchange_mark_system(component)

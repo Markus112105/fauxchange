@@ -10,7 +10,15 @@ add_executable(unit_tests
   engine/test_market_orders.cpp
   engine/test_matching.cpp
   engine/test_resting_orders.cpp
-  engine/test_time_in_force.cpp)
+  engine/test_time_in_force.cpp
+  feed/support/tls_test_server.cpp
+  feed/test_endpoints.cpp
+  feed/test_feed_config.cpp
+  feed/test_feed_plumbing.cpp
+  feed/test_fixture.cpp
+  feed/test_parse.cpp
+  feed/test_rest_client.cpp
+  feed/test_ws_client.cpp)
 
 target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # Lets tests open files from the repository, such as the example config.
@@ -21,6 +29,7 @@ target_link_libraries(unit_tests
     fauxchange_common
     fauxchange_engine
     fauxchange_api
+    fauxchange_feed
     nlohmann_json::nlohmann_json
     Catch2::Catch2WithMain)
 

@@ -1,0 +1,51 @@
+// Example configuration for the terminal viewer and the capture tool.
+//
+// The viewer reads public market data only. It needs no account and no API key, sends no
+// orders, and nothing in this file is a secret.
+//
+// Comments are allowed. Unknown keys are errors, so a typo cannot be silently ignored.
+{
+  // Which exchange to read from. Both base URLs must use TLS (https:// and wss://).
+  //
+  // The default is binance.us because that is the exchange reachable from where this project
+  // is developed: on 2026-12-13, api.binance.com and stream.binance.com answered HTTP 451
+  // ("restricted location") from the United States, and binance.us answered normally.
+  // Use an exchange that serves your location. Any exchange with the same Spot market data
+  // API works by changing these two URLs.
+  "exchange": {
+    "name": "binance.us",
+    "rest_base_url": "https://api.binance.us",
+    "ws_base_url": "wss://stream.binance.us:9443"
+    // "ca_file": "/path/to/ca.pem"   // optional; the default is the system trust store
+  },
+
+  // Symbols the viewer can switch between with the "s" key. The first is shown at startup.
+  "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+
+  // Depth diff stream speed in milliseconds: 100 or 1000.
+  "depth_update_ms": 100,
+
+  // The `limit` of the REST snapshot a sync or resync starts from.
+  "sync_snapshot_limit": 5000,
+
+  // Checking the local book against the exchange. Each check costs one REST request; on
+  // binance.us a depth request with a limit of 501 to 1000 has weight 50, out of 6000 per
+  // minute, so the default below uses 300 per minute.
+  "reconcile": {
+    "interval_seconds": 10,
+    "snapshot_limit": 1000,
+    "compare_levels": 20,       // top levels compared on each side; must be < snapshot_limit
+    "min_match_percent": 100    // below this on either side, the book is declared out of sync
+  },
+
+  "invariants": {
+    "stall_seconds": 30,            // no frame for this long means the stream has stalled
+    "max_levels_per_side": 20000    // more than this means the book is growing without bound
+  },
+
+  "viewer": {
+    "depth_levels": 15,
+    "frames_per_second": 20,
+    "trade_tape_size": 40
+  }
+}

@@ -28,6 +28,20 @@ target_link_libraries(fauxchange_api
   PUBLIC fauxchange_common Boost::headers Threads::Threads
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
 
+# feed: reading a real exchange's public market data. TLS WebSocket and REST clients, the
+# wire-format parser, config, and fixture files. This is where the feed's I/O lives.
+add_library(fauxchange_feed STATIC
+  feed/endpoints.cpp
+  feed/feed_config.cpp
+  feed/fixture.cpp
+  feed/parse.cpp
+  feed/rest_client/rest_client.cpp
+  feed/tls.cpp
+  feed/ws_client/ws_client.cpp)
+target_link_libraries(fauxchange_feed
+  PUBLIC fauxchange_common Boost::headers OpenSSL::SSL OpenSSL::Crypto Threads::Threads
+  PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
+
 # The server binary. main.cpp only wires the libraries together.
 add_executable(fauxchange main.cpp)
 target_compile_definitions(fauxchange PRIVATE FAUXCHANGE_VERSION="${PROJECT_VERSION}")
