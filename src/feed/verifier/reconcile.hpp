@@ -29,6 +29,9 @@
 // range, including far beyond the compared window. That is the retention rule: a level is
 // kept until an aligned reference snapshot covering its price shows it gone.
 //
+// UNVERIFIED: whether the exchange ever leaves such a level behind. Its docs do not say, and
+// the recorded fixture contains none (docs/COMPATIBILITY.md#unverified).
+//
 // Out of range. A local level beyond the reference's last price cannot be judged, because
 // a snapshot that was cut off at its `limit` looks the same as one that shows the whole
 // side. Such levels are neither compared nor listed as ghosts. The level-count invariant
@@ -111,6 +114,9 @@ enum class AlignmentDecision : std::uint8_t {
 /// question for the owner (docs/DESIGN.md, "Open questions for the feed"): depth diffs
 /// arrive in batches, so the local book only ever exists at the update IDs where a batch
 /// ends, and a snapshot's lastUpdateId can fall between two of them.
+///
+/// UNVERIFIED: whether a snapshot's lastUpdateId can in fact fall inside a batch. The
+/// exchange's docs do not say. In the recorded fixture it never does.
 [[nodiscard]] AlignmentDecision align(std::uint64_t local_update_id,
                                       std::uint64_t reference_update_id);
 

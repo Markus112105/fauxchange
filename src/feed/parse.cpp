@@ -141,6 +141,10 @@ StreamMessage parse_stream_message(std::string_view text) {
   if (!event_type) return UnknownMessage{};
   if (*event_type == "depthUpdate") return parse_depth_diff(*payload);
   if (*event_type == "trade") return parse_trade(*payload);
+  // UNVERIFIED: the docs announce a `serverShutdown` event "delivered as JSON in a WebSocket
+  // text frame" and show no payload, so it is not parsed. It lands here if it carries an "e"
+  // field and one line up if it does not; either way the feed reconnects when the
+  // connection closes (docs/COMPATIBILITY.md#unverified).
   return UnknownMessage{*event_type};
 }
 

@@ -27,15 +27,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Boost (Linux)
+      - name: Install Boost and OpenSSL (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libboost-dev
+          sudo apt-get install -y --no-install-recommends libboost-dev libssl-dev
 
-      - name: Install Boost (macOS)
+      - name: Install Boost and OpenSSL (macOS)
         if: runner.os == 'macOS'
-        run: brew install boost
+        run: brew install boost openssl
 
       # Matrix values reach the shell through the environment, not by text substitution.
       - name: Configure
@@ -51,8 +51,17 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
+      # No test connects to a real exchange: the feed tests use a loopback TLS server and the
+      # recorded files in tests/fixtures.
       - name: Unit tests
-        run: ctest --test-dir build -LE engine --output-on-failure
+        run: ctest --test-dir build -LE "engine|feedspec" --output-on-failure
+
+      # The feed specification covers src/feed/book_sync and src/feed/verifier, which the
+      # owner has not implemented yet, so this step is allowed to fail. When they are
+      # written, delete continue-on-error (docs/PLAN.md, Phase V).
+      - name: Feed specification (expected to fail until Phase V)
+        continue-on-error: true
+        run: ./build/bin/unit_tests "[feedspec]" --reporter compact
 
       # The engine tests specify Phase 1, which is not implemented yet, so this step is
       # allowed to fail. When the engine is written, delete continue-on-error to make the

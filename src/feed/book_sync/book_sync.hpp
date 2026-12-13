@@ -52,8 +52,9 @@
 // Steps 1 and 3 are the driver's. wants_snapshot() is how BookSync asks for step 3, and
 // SnapshotOutcome::TooOld is how it asks for step 4's "go back to step 3".
 //
-// Two things the quoted text leaves open are deliberately NOT pinned down by the tests; see
-// docs/DESIGN.md, "Open questions for the feed":
+// UNVERIFIED: two things the quoted text leaves open are deliberately NOT pinned down by the
+// tests; see docs/DESIGN.md, "Open questions for the feed", and
+// docs/COMPATIBILITY.md#unverified:
 //   - a diff whose u equals the book's update ID exactly (the text says "less than" in one
 //     place and "<=" in another);
 //   - a snapshot whose lastUpdateId is exactly one less than the first buffered U.

@@ -1,75 +1,146 @@
 # fauxchange
 
-A local mock crypto exchange that speaks the Binance Spot REST and WebSocket API, so a
-trading bot can point its base URL at localhost and run unmodified.
+A terminal order-book viewer that follows a live crypto exchange's public feed, checks its
+local book against the exchange, and never shows a stale book as if it were live.
 
 > fauxchange is an independent open-source project. It is not affiliated with, endorsed by,
-> or connected to Binance. It involves no real funds: every balance, order, and trade is
-> fake and exists only on your machine.
+> or connected to Binance, Binance.US, or any other exchange. It reads public market data
+> only: no account, no API key, no orders, no real funds.
+
+<!-- SCREENSHOT PLACEHOLDER
+     Put a screenshot of the viewer here once live mode works, for example:
+       ![The viewer following BTCUSDT](docs/img/viewer.png)
+     A picture taken in DEMO mode must say so in its caption. -->
+*Screenshot to come.*
 
 ## Status
 
-**Early scaffold. Not usable for trading tests yet.**
+**The viewer runs in DEMO mode only. Live mode is waiting on two pieces of logic that are
+specified by tests and not yet written.**
 
 What works today:
 
-- The server builds on macOS and Linux and starts from a JSON config file.
-- `GET /api/v3/ping` returns `{}`.
-- `GET /api/v3/time` returns `{"serverTime": <milliseconds>}`.
-- ccxt 4.5.97 and python-binance 1.0.38 can call both endpoints with only the base URL
-  changed.
+- **The viewer in DEMO mode.** A depth ladder with asks above and bids below, size bars and
+  running totals, the spread and mid price, a trade tape colored by which side took, and a
+  status bar. It replays a recorded session through a temporary placeholder book, and every
+  frame says DEMO.
+- **The feed clients.** A TLS WebSocket client that reconnects with backoff and a REST
+  client for depth snapshots, both with the exchange's address taken from the config file.
+  Tested against a local TLS server, and used to record the fixture below.
+- **A capture tool** that records raw depth diffs, trades and snapshots into a fixture file.
+- **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and five hand-written
+  scenarios (a snapshot that is too old, a gap, duplicates, and so on).
+- **The specification of the missing logic.** 92 tests that say exactly what book sync and
+  the verifier must do. They compile, and each fails with a `TODO(phase-V)` message.
 
-What does not exist yet: the matching engine, orders, balances, market data, WebSocket
-streams, replay, and fault injection. See the [roadmap](docs/PLAN.md) for the order these
-arrive in.
+What does not work yet:
 
-## What it is for
+- **Live mode.** `viewer --config ...` exits with a message naming what is missing: applying
+  the exchange's snapshot and diff stream to a local book (`src/feed/book_sync`), and
+  verifying that book (`src/feed/verifier`: the sync state machine, reconciliation against
+  fresh snapshots, invariant checks).
+- **Any measured result.** No match rate has been measured, so none is claimed here.
 
-fauxchange is planned to run in two modes:
+The [roadmap](docs/PLAN.md) has the details, under "Phase V".
+
+## Quickstart
+
+Requirements: a C++20 compiler, CMake 3.20 or newer, Boost 1.83 or newer, and OpenSSL 3.0 or
+newer.
+
+```sh
+brew install boost openssl                 # macOS
+sudo apt install libboost-dev libssl-dev   # Debian or Ubuntu
+```
+
+The other dependencies are downloaded by CMake.
+
+```sh
+cmake -S . -B build
+cmake --build build --parallel
+./build/bin/viewer --demo tests/fixtures/binance_us_btcusdt_2026-12-13.jsonl
+```
+
+| Key | Action |
+|---|---|
+| `q` | quit |
+| `+` / `-` | more or fewer depth levels |
+| `s` | switch to the next configured symbol (live mode) |
+| `r` | force a resync |
+
+In DEMO mode the sync states are scripted: the book starts INITIALIZING, becomes SYNCED,
+and goes OUT_OF_SYNC when the recording ends, then starts over. Press `r` to see what a
+book that cannot be trusted looks like: dimmed, under a STALE banner.
+
+### Live mode (not available yet)
+
+```sh
+./build/bin/viewer --config config/viewer.example.jsonc
+```
+
+The config file names the exchange. Its REST and WebSocket base URLs are settings, not
+constants, and the example points at Binance.US. Use an exchange that serves your location.
+
+### Recording a fixture
+
+```sh
+./build/bin/capture --config config/viewer.example.jsonc --symbol BTCUSDT --seconds 120 \
+    --out my_fixture.jsonl
+```
+
+This connects to the configured exchange. See `./build/bin/capture --help`.
+
+### Tests
+
+```sh
+ctest --test-dir build -LE "engine|feedspec" --output-on-failure   # everything that passes today
+ctest --test-dir build -L feedspec                                 # book sync and verifier specification
+ctest --test-dir build -L engine                                   # matching engine specification
+```
+
+The last two fail on purpose. Each of those tests describes code that is not written yet and
+fails with a `TODO` message that says so.
+
+## How it is meant to work
+
+The exchange publishes a procedure for keeping a local order book: buffer the stream of
+changes, fetch a snapshot, drop the changes the snapshot already contains, and apply the
+rest in order, starting over if one goes missing. Following it gives a book that should
+match the exchange. The viewer's premise is that "should" is worth checking:
+
+- A state machine (INITIALIZING, SYNCED, OUT_OF_SYNC, RESYNCING) says at every moment
+  whether the book on screen can be trusted, and the ladder is dimmed and marked when it
+  cannot.
+- Every few seconds the local book is compared with a fresh snapshot from the exchange, and
+  the share of matching levels is shown, for bids and asks separately.
+- Invariants are checked continuously: the book is not crossed, the stream has not gone
+  quiet, the number of levels is not growing without bound.
+
+Network threads only parse and enqueue. One thread owns the book. The screen is redrawn at a
+fixed rate from the latest published copy and never waits on the feed. The book logic reads
+no clock and does no I/O, so tests replay recorded sessions through it and get the same
+answer every time. [DESIGN.md](docs/DESIGN.md#feed-and-viewer) has the details.
+
+## Planned: a local mock exchange
+
+The second half of the project, not built yet: a local exchange that speaks the Binance Spot
+REST and WebSocket API, so that a trading bot can change its base URL to localhost and run
+unmodified.
 
 - **Sandbox.** A price-time-priority matching engine with fake balances, where local clients
   trade against each other.
 - **Replay.** Recorded market data played back on a virtual clock, with your orders filling
   against it.
+- **Fault injection** on top of both: latency, dropped WebSocket messages, disconnects,
+  rate-limit errors, sequence gaps.
 
-On top of both: fault injection (latency, dropped WebSocket messages, disconnects,
-rate-limit errors, sequence gaps), so you can see how a bot behaves on a bad day.
+What exists of it today is a server skeleton: `./build/bin/fauxchange --config
+config/fauxchange.example.jsonc` answers `GET /api/v3/ping` and `GET /api/v3/time`, and
+ccxt 4.5.97 and python-binance 1.0.38 can call both with only the base URL changed. There is
+no matching engine, no orders, no balances, and no market data. The viewer does not connect
+to it.
 
-Binance offers two test environments of its own. The Spot Testnet is reset about once a
-month and has its own prices and order books. Spot Demo Mode uses market data similar to the
-live exchange. Both need an account and a network connection, neither can replay a day you
-choose, and neither can inject failures on demand. Those gaps are what fauxchange is for.
-
-## Quickstart
-
-Requirements: a C++20 compiler, CMake 3.20 or newer, and Boost 1.83 or newer
-(`brew install boost` on macOS, `apt install libboost-dev` on Debian or Ubuntu). The other
-dependencies are downloaded by CMake.
-
-```sh
-cmake -S . -B build
-cmake --build build --parallel
-./build/bin/fauxchange --config config/fauxchange.example.jsonc
-```
-
-In another terminal:
-
-```sh
-curl http://127.0.0.1:8080/api/v3/ping    # {}
-curl http://127.0.0.1:8080/api/v3/time    # {"serverTime":1797195234557}
-```
-
-### Tests
-
-```sh
-ctest --test-dir build -LE engine --output-on-failure   # everything that passes today
-ctest --test-dir build -L engine                        # the engine specification
-```
-
-The second command fails on purpose. Those tests describe the matching engine, which is not
-written yet, and each one fails with a `TODO(phase-1)` message.
-
-Client-library tests (needs Python 3):
+Client-library tests for that skeleton (needs Python 3):
 
 ```sh
 python3 -m venv tests/compat/.venv
@@ -80,9 +151,10 @@ tests/compat/.venv/bin/python -m pytest tests/compat -v
 ## Documentation
 
 - [Roadmap](docs/PLAN.md): the phases, and how each one is judged done
-- [Design](docs/DESIGN.md): architecture rules and decisions
-- [Compatibility](docs/COMPATIBILITY.md): which endpoints and streams work, and what has not
-  been verified against the real API
+- [Design](docs/DESIGN.md): architecture rules, the feed's threading rule, decisions, and
+  open questions
+- [Compatibility](docs/COMPATIBILITY.md): which exchange endpoints the feed reads, which
+  endpoints the mock exchange implements, and what has not been verified
 - [Fill model](docs/FILL_MODEL.md): how replay is planned to fill orders, and its limits
 
 ## License

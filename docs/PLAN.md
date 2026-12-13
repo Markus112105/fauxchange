@@ -7,19 +7,27 @@ checked, and record anything that turned out differently under the phase's **Fin
 Design rules are in [DESIGN.md](DESIGN.md). API coverage is in
 [COMPATIBILITY.md](COMPATIBILITY.md).
 
-**Who writes what.** The matching logic in `src/engine` (Phase 1) and the fill logic in
-`src/replay` (Phase 4) are written by the project owner. Everything else is open to
-contributors and coding agents.
+**Order of work.** The terminal order-book viewer and the verified feed under it come
+first (Phase V). The mock exchange phases (1 to 6) follow.
+
+**Who writes what.** Four pieces of logic are written by the project owner: the matching
+logic in `src/engine` (Phase 1), the fill logic in `src/replay` (Phase 4), and, in Phase V,
+the book sync in `src/feed/book_sync` and the verifier in `src/feed/verifier`. Everything
+else is open to contributors and coding agents.
 
 ## Non-goals
 
 - No real funds, wallets, custody, blockchain, or KYC.
-- No frontend beyond a CLI.
+- No graphical or web frontend. The terminal viewer is the only UI.
 - Spot only. No margin, futures, or `/sapi` endpoints.
-- The server never connects to the live exchange at runtime. The recorder is a separate
-  tool that is run on purpose.
-- Not affiliated with Binance. The project describes itself as "Binance-compatible" and
-  never uses Binance's name or logo in its own name or branding.
+- The mock exchange server never connects to a live exchange at runtime. The viewer, the
+  capture tool, and later the recorder do, on purpose: they read public market data and
+  send no orders and no credentials.
+- No way around a regional block. If an exchange does not serve a location, the answer is a
+  different exchange in the config, not a different route to the same one.
+- Not affiliated with Binance or any other exchange. The project describes itself as
+  "Binance-compatible" and never uses an exchange's name or logo in its own name or
+  branding.
 
 ---
 
@@ -56,6 +64,108 @@ fail with clear TODO messages.
   at commit `bbc11e7` (2026-12-11).
 - The Spot Testnet answers HTTP 451 ("restricted location") from the development machine.
   This affects the conformance scripts in Phase 2; see there.
+
+---
+
+## Phase V — Viewer and verified feed
+
+A terminal order-book viewer that follows a real exchange's public feed, keeps a local book,
+verifies it against the exchange, and shows on screen whether the book can be trusted.
+
+Built (everything here is tested, and none of it is owner-written):
+
+- [x] Reachability check from the development machine, and a default exchange chosen from
+      it. See Findings.
+- [x] `src/feed`: config with the REST and WebSocket base URLs as values; stream names and
+      request targets; a parser for depth diffs, trades and depth snapshots into fixed-point
+      types; a message queue; message-rate and backoff helpers.
+- [x] `src/feed/ws_client`: TLS WebSocket client (Boost.Beast and OpenSSL) with certificate
+      and host verification, reconnect with exponential backoff, ping/pong, and a reconnect
+      counter.
+- [x] `src/feed/rest_client`: HTTPS GET for depth snapshots, with a deadline, a body size
+      limit, and `Retry-After` passed through.
+- [x] Fixture file format (`src/feed/fixture.hpp`) and `tools/capture`, which records raw
+      diffs, trades and snapshots from the configured exchange.
+- [x] `tests/fixtures`: one recorded session (119 s of BTCUSDT from binance.us, with eleven
+      reference snapshots) and five hand-written scenarios.
+- [x] `src/feed/book_sync` and `src/feed/verifier`: interfaces, placeholder bodies that
+      throw `NotImplemented`, and their specification as tests that fail with a TODO message.
+- [x] `FeedDriver` and `LiveFeed`: the glue that calls book sync and the verifier, on one
+      thread, from a queue the network thread fills. The driver's tests fail until the
+      owner-written code exists.
+- [x] `src/viewer`: depth ladder (asks above, bids below, size bars, running totals), spread
+      and mid price, trade tape colored by aggressor side, status bar (sync state, match
+      rate, messages per second, last reconcile, reconnect count), keys `q`, `+`/`-`, `s`,
+      `r`. A book that is not SYNCED is dimmed and marked STALE. Fixed frame rate.
+- [x] DEMO mode: `viewer --demo <fixture>` replays a fixture through a placeholder book in
+      `src/viewer/demo`, labeled DEMO on every frame.
+
+To do (owner implements):
+
+- [ ] `BookSync` (`tests/unit/feed/test_book_sync.cpp`).
+- [ ] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
+      `match_percent`, `VerifierHistory`.
+- [ ] Decide the [open questions for the feed](DESIGN.md#open-questions-for-the-feed), the
+      alignment of reference snapshots first.
+
+To do (after that):
+
+- [ ] The driver tests pass (`./build/bin/unit_tests "[feed_driver]"`), then the viewer runs
+      in live mode. `LiveFeed` itself has no automated test: it is threads and sockets
+      around the driver, and is checked by running it.
+- [ ] Make the feed specification a required CI step: remove `continue-on-error` from the
+      "Feed specification" step in `.github/workflows/ci.yml`.
+- [ ] Retire the placeholder: run DEMO mode through `BookSync`, or remove DEMO mode. Either
+      way `src/viewer/demo/placeholder_book.*` goes.
+- [ ] The one-hour live run and the forced-disconnect check below, with the measured match
+      rate written into the README. No match-rate number appears anywhere until then.
+- [ ] CI has run and is green. As in Phase 0, the workflow has never run.
+
+**Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
+and recovers from a forced disconnect without showing stale data as live.
+
+**Starting point.** Suggested order of implementation; each step turns a group of tests
+green without needing the next.
+
+1. `BookSync`, with `./build/bin/unit_tests "[book_sync]"`. The order within it is in
+   `src/feed/book_sync/README.md`: accessors and buffering, then `on_snapshot`, then stale
+   diffs and too-old snapshots, then gaps, then `reset` and `erase_level`, and last the
+   recorded session.
+2. `SyncStateMachine` (`test_sync_state_machine.cpp`): a transition table.
+3. The invariants (`test_invariants.cpp`): two short functions.
+4. `reconcile`, `match_percent` and `align` (`test_reconcile.cpp`): the substantial one, and
+   where the alignment question gets its answer.
+5. `VerifierHistory` (`test_verifier_history.cpp`): bookkeeping over reconcile reports.
+6. `./build/bin/unit_tests "[feed_driver]"`, which should pass without further work, and
+   then `./build/bin/viewer --config config/viewer.example.jsonc`.
+
+**Findings**
+
+- Reachability, checked on 2026-12-13 from the development machine (United States):
+  `https://api.binance.com` answers HTTP 451 on `/api/v3/ping` and `/api/v3/depth`, and
+  `wss://stream.binance.com` answers 451 to the WebSocket handshake on ports 9443 and 443.
+  `https://api.binance.us` answers 200, and `wss://stream.binance.us:9443` connects and
+  delivers depth diffs and trades. The default config points at binance.us.
+- Docs baseline for the feed: `https://docs.binance.us`, retrieved 2026-12-13 (latest
+  change-log entry 2026-12-08). The GitHub copy of those docs was last updated in 2024 and
+  was not used.
+- The `limit=5000` depth snapshot at the start of the recorded fixture (BTCUSDT on
+  binance.us) holds 501 bids and 1403 asks, well under the limit on both sides: on that day
+  the whole book fit in one snapshot.
+- In the recorded fixture a correctly synced book equals all eleven reference snapshots
+  over their full 100 levels per side, and each of those snapshots arrived at exactly the
+  update ID the stream had reached. That is one quiet two-minute sample.
+- OpenSSL is now a build dependency (3.0 or newer). FTXUI 7.0.3 is fetched and pinned like
+  the other libraries.
+
+**Not in this phase.** Later items. None of them is built, stubbed, or scaffolded.
+
+- An order-book heatmap panel in the viewer.
+- A second and a third exchange (Coinbase, Kraken), verified with the checksums those
+  exchanges publish.
+- Append-only recording of the feed. This becomes the Phase 4 recorder.
+- Pointing the viewer at our own mock exchange.
+- Any further work on the mock exchange phases below.
 
 ---
 
@@ -174,9 +284,11 @@ minutes and receives execution reports for its orders.
 
 ## Phase 4 — Record and replay
 
-- [ ] Recorder (separate binary): connects to real Binance public streams for chosen
+- [ ] Recorder (separate binary): connects to a real exchange's public streams for chosen
       symbols, writes depth snapshot + depth diffs + trades to an append-only log with
       receive timestamps and sequence numbers. Validates update-ID continuity and flags gaps.
+      **The recorder reuses `src/feed`**: the WebSocket and REST clients, the parser, the
+      config, and `BookSync` for the continuity check. It does not get clients of its own.
 - [ ] Log format: documented, versioned, compact binary with a human-readable dump tool.
 - [ ] Replay: virtual clock drives the log at 1x, Nx, or as-fast-as-possible. Market streams
       are re-emitted to clients from the log.
@@ -200,6 +312,15 @@ every run, on both Linux and macOS.
 - The public streams may also be blocked from some locations, as the Testnet is. Check that
   the recorder can reach `wss://stream.binance.com` or `wss://data-stream.binance.vision`
   from wherever it will run before designing around it.
+
+**Findings (from Phase V)**
+
+- Answered for the development machine: `stream.binance.com` is blocked (HTTP 451) and
+  `stream.binance.us` is reachable. The recorder takes its endpoints from the same config
+  as the viewer.
+- `tools/capture` and the fixture format in `src/feed/fixture.hpp` are a starting point for
+  the recorder, not the recorder: fixtures are JSON Lines of raw messages, sized for tests
+  of a few minutes, with no sequence numbers and no continuity check.
 
 ---
 

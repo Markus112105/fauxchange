@@ -1,13 +1,19 @@
 # Compatibility
 
-fauxchange is an independent project. It implements a subset of the Binance Spot API so that
-client libraries written for that API can talk to it. It is not affiliated with, endorsed
-by, or connected to Binance.
+fauxchange is an independent project. It is not affiliated with, endorsed by, or connected
+to Binance, Binance.US, or any other exchange.
 
-**Docs baseline.** Every fact on this page was checked against the official
+This page covers two different relationships with the Binance Spot API:
+
+- **As a client.** The viewer's feed reads public market data from a real exchange. What it
+  uses is listed under [Endpoints the feed reads](#endpoints-the-feed-reads).
+- **As a server.** The mock exchange implements a subset of the API so that client libraries
+  written for it can talk to fauxchange. That is the rest of the page.
+
+**Docs baseline.** Every fact about the mock exchange's API was checked against the official
 [binance-spot-api-docs](https://github.com/binance/binance-spot-api-docs) repository at
-commit `bbc11e7` (2026-12-11), on 2026-12-13. When the API changes, re-check and update the
-date.
+commit `bbc11e7` (2026-12-11), on 2026-12-13. The feed's facts have their own baseline, given
+in that section. When an API changes, re-check and update the date.
 
 **Status values**
 
@@ -18,6 +24,64 @@ date.
 
 Anything not listed is out of scope: margin, futures, `/sapi`, order lists (OCO/OTO), SBE,
 FIX.
+
+## Endpoints the feed reads
+
+The feed (`src/feed`, used by `viewer` and `tools/capture`) is a client of a real exchange.
+It reads public market data and nothing else: it has no API key, signs nothing, places no
+orders, and sends no messages on the WebSocket beyond the pong frames the protocol requires
+(and a ping of its own when a connection has been silent for half a minute).
+
+**Which exchange.** Both base URLs are configuration (`exchange.rest_base_url` and
+`exchange.ws_base_url` in `config/viewer.example.jsonc`). No host name is compiled in. The
+example config points at Binance.US because that is the exchange reachable from where this
+project is developed:
+
+| Host | Checked on 2026-12-13 from a US address | Result |
+|---|---|---|
+| `https://api.binance.com` | `GET /api/v3/ping`, `GET /api/v3/depth` | HTTP 451 |
+| `wss://stream.binance.com` (ports 9443 and 443) | WebSocket handshake | HTTP 451 |
+| `https://api.binance.us` | `GET /api/v3/ping`, `GET /api/v3/depth` | HTTP 200 |
+| `wss://stream.binance.us:9443` | handshake, depth diffs, trades | connects and delivers |
+
+If an exchange does not serve your location, configure one that does. This project does
+not document ways around a regional block.
+
+**Docs baseline for the feed.** <https://docs.binance.us>, retrieved 2026-12-13, whose
+latest change-log entry is dated 2026-12-08. Each row was also exercised against the live
+service that day.
+
+| What the feed uses | As documented | Where in the code |
+|---|---|---|
+| Depth snapshot | `GET /api/v3/depth`, parameters `symbol` and `limit` (default 100, maximum 5000). Response fields `lastUpdateId`, `bids`, `asks`; each level is `["price", "quantity"]` as decimal strings. | `depth_snapshot_target`, `parse_depth_snapshot` |
+| Combined stream | `/stream?streams=<streamName1>/<streamName2>`; events arrive wrapped as `{"stream": "<streamName>", "data": <rawPayload>}`. Symbols in stream names are lower case. | `combined_stream_target`, `parse_stream_message` |
+| Depth diff stream | `<symbol>@depth@100ms` or `<symbol>@depth` (1000 ms). Fields `e` (`depthUpdate`), `E` event time, `s` symbol, `U` first update ID, `u` final update ID, `b` bids, `a` asks. | `depth_stream_name`, `parse.cpp` |
+| Trade stream | `<symbol>@trade`. Fields `e` (`trade`), `E` event time, `s` symbol, `t` trade ID, `p` price, `q` quantity, `T` trade time, `m` whether the buyer is the maker, `M` to be ignored. | `trade_stream_name`, `parse.cpp` |
+| Keeping a local book | The eight-step "Managing a Local Order Book" procedure. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` (owner-written, not implemented yet) |
+| Error body | `{"code": <int>, "msg": "<text>"}` | `parse_depth_snapshot` |
+
+The feed asks for one combined stream per symbol, carrying the depth diff stream and the
+trade stream, and never sends a subscribe message: the streams are named in the URL.
+
+**Limits the feed is written around**
+
+| Documented limit | What the feed does |
+|---|---|
+| Request weight of `GET /api/v3/depth` by `limit`: 1 to 100 costs 5, 101 to 500 costs 25, 501 to 1000 costs 50, 1001 to 5000 costs 250 | One `limit=5000` snapshot per sync (250). One `limit=1000` snapshot per reconcile interval: 50 every 10 seconds by default, 300 a minute. |
+| `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. A config with a shorter interval or a larger limit is not checked against it. |
+| HTTP 429 when a rate limit is broken, 418 when the address is banned; both carry `Retry-After` in seconds | No REST request is sent until `Retry-After` has passed, or for 60 seconds when the header is missing. |
+| The server pings every 20 seconds and disconnects a client that sends no pong within a minute | Pongs are sent automatically. The viewer treats any frame, pings included, as a sign of life when judging a stalled stream. |
+| A connection lasts at most 24 hours | The disconnect is handled like any other: reconnect with backoff, then a full resync. |
+| 5 incoming messages per second per connection; 1024 streams per connection | The feed sends only pongs and uses two streams. |
+| Snapshots hold at most 5000 levels a side, "so you won't know the quantities for levels outside the initial snapshot unless they change" | Reconciliation compares only prices the reference snapshot covers. |
+
+**Other Binance-compatible hosts.** `api.binance.com` documents the same paths and stream
+names, but nothing here has been run against it, because it could not be reached. The two
+services are documented separately and are not identical: for example, the maximum depth
+`limit` is 5000 on Binance.US and 7500 on the main exchange. Check before relying on it.
+
+**Recorded data.** `tests/fixtures/binance_us_btcusdt_2026-12-13.jsonl` holds two minutes of
+public market data recorded from Binance.US for use as a test fixture.
 
 ## Client libraries tested
 
@@ -145,6 +209,31 @@ marked `UNVERIFIED` in the code or test it affects.
    `x-mbx-used-weight-1m` (and an `x-mbx-uuid` request id). fauxchange sends none of them
    yet, and the exact set of headers on other endpoints has not been checked.
 
+From the feed (Phase V):
+
+7. **The `serverShutdown` event.** The Binance.US docs say it is "delivered as JSON in a
+   WebSocket text frame" before the server shuts down, and show no payload. The feed does
+   not act on it: it is counted as an unhandled message, and the reconnect happens when the
+   connection actually closes. (`src/feed/parse.cpp`)
+8. **Whether a snapshot's `lastUpdateId` always falls on the last update ID of a diff
+   event.** The docs do not say. In the one recorded session it did, twelve times out of
+   twelve. Reconciliation depends on the answer; see
+   [DESIGN.md](DESIGN.md#open-questions-for-the-feed). (`src/feed/verifier/reconcile.hpp`)
+9. **Whether the exchange ever stops reporting a level without sending its removal.** This
+   is the "ghost level" the verifier prunes. Neither documented nor observed: the recorded
+   session contains none. (`src/feed/verifier/reconcile.hpp`)
+10. **Two boundary cases the documented procedure words inconsistently:** a diff whose `u`
+    equals the book's update ID, and a snapshot whose `lastUpdateId` is exactly one less
+    than the first buffered `U`. Both are open questions in DESIGN.md.
+    (`src/feed/book_sync/book_sync.hpp`)
+11. **Port 443 for the stream host.** `wss://stream.binance.us:443` accepted a connection
+    during the reachability check. Only port 9443 is documented, and it is the default.
+12. **Everything about rate limiting in practice.** The 429 and 418 handling follows the
+    docs and is tested against a local server. No real 429, 418 or `Retry-After` has been
+    seen, and neither has a 24-hour disconnect or a `serverShutdown`.
+13. **`api.binance.com` and other compatible hosts.** Unreachable from the development
+    machine, so the feed has never run against them.
+
 ## Conformance testing
 
 `tests/conformance` will hold scripts that send the same request to the Binance Spot Testnet
@@ -157,6 +246,7 @@ those scripts could not be run there today. The market-data-only host
 
 ## Deliberate differences
 
-- No TLS. fauxchange serves plain HTTP on the loopback interface.
+- No TLS. The mock exchange serves plain HTTP on the loopback interface. (The feed is the
+  opposite: it speaks only TLS and verifies certificates.)
 - The `Server` header says `fauxchange`.
 - API keys and secrets are whatever the config file says. No key format is enforced.
