@@ -69,6 +69,23 @@ TEST_CASE("ladder: rows keep the book's order and carry a running total", "[view
                                               row("102.25", "1", "3.5")});
 }
 
+TEST_CASE("ladder: a running total too large for the type stops at the largest value",
+          "[viewer][ladder]") {
+  // Two levels that each fit and together do not. A total that wrapped around would be
+  // drawn as a negative size.
+  const Quantity largest = Quantity::from_raw(std::numeric_limits<std::int64_t>::max());
+  BookView book;
+  book.bids = {BookLevel{price("100.00"), largest}, BookLevel{price("99.00"), quantity("5")}};
+  book.asks = {BookLevel{price("101.00"), quantity("1")}};
+
+  const Ladder ladder = build_ladder(book, 10);
+
+  REQUIRE(ladder.bids.size() == 2);
+  CHECK(ladder.bids[0].cumulative == largest);
+  CHECK(ladder.bids[1].cumulative == largest);
+  CHECK(ladder.asks[0].cumulative == quantity("1"));
+}
+
 TEST_CASE("ladder: only the requested depth is kept", "[viewer][ladder]") {
   const Ladder ladder = build_ladder(example_book(), 2);
 

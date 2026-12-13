@@ -60,10 +60,28 @@ Color state_color(feed::SyncState state) {
   return Color::Red;
 }
 
-// The badge always spells the state out. The color is a second cue, never the only one.
-Element state_badge(feed::SyncState state) {
-  return text(" " + std::string(feed::to_string(state)) + " ") | bold | color(Color::Black) |
-         bgcolor(state_color(state));
+// Whether the book may be drawn as live. Every condition has to hold: the feed says the
+// book is trusted, the state is SYNCED, and the feed is still running. A view that gets
+// only some of these right is drawn as stale.
+bool is_live(const feed::FeedView& view) {
+  return view.trustworthy && view.state == feed::SyncState::Synced && !view.stopped;
+}
+
+// The badge always spells the state out. The color is a second cue, never the only one. A
+// feed that has stopped has no state worth showing: whatever it last said is out of date.
+Element state_badge(const feed::FeedView& view) {
+  if (view.stopped) {
+    return text(" STOPPED ") | bold | color(Color::White) | bgcolor(Color::Red);
+  }
+  return text(" " + std::string(feed::to_string(view.state)) + " ") | bold | color(Color::Black) |
+         bgcolor(state_color(view.state));
+}
+
+// Why a book that is not live is not live, for the banner over it.
+std::string why_stale(const feed::FeedView& view) {
+  if (view.stopped) return "feed stopped";
+  if (view.state == feed::SyncState::Synced) return "not trusted";
+  return std::string(feed::to_string(view.state));
 }
 
 std::string percent(const std::optional<int>& value) {
@@ -76,15 +94,24 @@ Element match_rate(const feed::FeedView& view, const UiState& ui) {
     return text(ui.demo ? "match n/a (demo)" : "match n/a");
   }
   const feed::MatchRate& match = *view.match;
-  Element element =
-      text("match bid " + percent(match.bid_percent) + " ask " + percent(match.ask_percent) +
-           " (top " + std::to_string(match.compare_levels) + ")");
+  const std::string numbers = "match bid " + percent(match.bid_percent) + " ask " +
+                              percent(match.ask_percent) + " (top " +
+                              std::to_string(match.compare_levels);
+  // A rate measured on a book that has since been rebuilt is history, and is shown as such.
+  if (!match.of_current_book) return text(numbers + ", before resync)") | dim;
+  Element element = text(numbers + ")");
   return match.passed ? element : element | color(Color::Red) | bold;
 }
 
 std::string reconciled(const feed::FeedView& view) {
-  if (!view.match) return "reconciled never";
-  return "reconciled " + format_age(view.as_of - view.match->at) + " ago";
+  std::string text = view.match ? "reconciled " + format_age(view.as_of - view.match->at) + " ago"
+                                : std::string("reconciled never");
+  // Checks that were attempted and could not be lined up with the book. Without this a
+  // book that is never compared would look the same as one nobody tried to compare.
+  if (view.reconciles_misaligned > 0) {
+    text += " | " + std::to_string(view.reconciles_misaligned) + " checks not aligned";
+  }
+  return text;
 }
 
 // Marks the one part of a line that gives up its width when the terminal is too narrow for
@@ -95,7 +122,7 @@ const auto cut_first = ftxui::flex_shrink;
 // The first status line: the state, and how the book compares with the exchange.
 Element status_bar(const feed::FeedView& view, const UiState& ui) {
   return hbox({
-      state_badge(view.state),
+      state_badge(view),
       text("  "),
       match_rate(view, ui),
       text(" | " + reconciled(view)) | cut_first,
@@ -104,7 +131,14 @@ Element status_bar(const feed::FeedView& view, const UiState& ui) {
 
 // The second status line: the stream's counters, then what last went wrong, then anything
 // the feed has to say. The order is by how much a narrow terminal can afford to lose.
-Element detail_line(const feed::FeedView& view) {
+Element detail_line(const feed::FeedView& view, const UiState& ui) {
+  if (ui.demo) {
+    // The demo has no connection and verifies nothing, so it shows no reconnect count and
+    // no desync record: only the rate at which the recording is being replayed.
+    std::string line = " " + format_rate(view.messages_per_second) + " msg/s replayed";
+    if (!view.notice.empty()) line += " | " + view.notice;
+    return text(line) | dim;
+  }
   Elements parts = {
       text(" " + format_rate(view.messages_per_second) + " msg/s"),
       text(" | reconnects " + std::to_string(view.reconnects)),
@@ -226,7 +260,7 @@ Element ladder_panel(const feed::FeedView& view, const Ladder& ladder, Decimals 
       pad_right(pad_left("price", kPriceWidth) + pad_left("size", kSizeWidth) +
                     pad_left("total", kCumulativeWidth),
                 width);
-  if (view.trustworthy) {
+  if (is_live(view)) {
     return window(text(" ORDER BOOK "), vbox({text(columns) | dim, std::move(body)}));
   }
 
@@ -234,12 +268,12 @@ Element ladder_panel(const feed::FeedView& view, const Ladder& ladder, Decimals 
   // are dimmed, and the panel says so in words for terminals that do not render dim. The
   // warning takes the place of the column titles, so the ladder does not move when it
   // appears.
-  const std::string why = " " + std::string(kStaleMarker) + ": " +
-                          std::string(feed::to_string(view.state)) + ", not live";
+  const std::string why = " " + std::string(kStaleMarker) + ": " + why_stale(view) + ", not live";
+  const Color banner =
+      view.state == feed::SyncState::Synced ? Color(Color::Red) : state_color(view.state);
   return window(text(" ORDER BOOK - " + std::string(kStaleMarker) + " ") | bold,
                 vbox({
-                    text(pad_right(why, width)) | bold | color(Color::Black) |
-                        bgcolor(state_color(view.state)),
+                    text(pad_right(why, width)) | bold | color(Color::Black) | bgcolor(banner),
                     std::move(body) | dim,
                 }));
 }
@@ -278,7 +312,8 @@ Element header(const feed::FeedView& view, const UiState& ui) {
       text(" fauxchange viewer ") | bold,
       text(" " + view.symbol + " @ " + view.exchange + " "),
       filler(),
-      text(format_clock(view.as_of) + " UTC "),
+      // In the demo the clock is the recording's, not the wall's.
+      text((ui.demo ? "recorded " : "") + format_clock(view.as_of) + " UTC "),
   };
   if (ui.demo) {
     parts.push_back(text(" DEMO ") | bold | color(Color::Black) | bgcolor(Color::Yellow));
@@ -328,7 +363,7 @@ ftxui::Element render(const feed::FeedView& view, const UiState& ui, Viewport vi
   }
   rows.push_back(separator());
   rows.push_back(status_bar(view, ui));
-  rows.push_back(detail_line(view));
+  rows.push_back(detail_line(view, ui));
   const Ladder ladder = build_ladder(view.book, depth);
   const Decimals decimals = decimals_for(ladder, view);
   rows.push_back(hbox({ladder_panel(view, ladder, decimals, depth, viewport),

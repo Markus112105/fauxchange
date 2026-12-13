@@ -10,13 +10,21 @@ namespace fauxchange::viewer {
 
 namespace {
 
+// Running totals stop at the largest value the type holds. A book deep enough to pass it
+// would otherwise wrap around to a negative total.
+Quantity add_saturating(Quantity total, Quantity more) noexcept {
+  constexpr std::int64_t largest = std::numeric_limits<std::int64_t>::max();
+  if (more.raw() > 0 && total.raw() > largest - more.raw()) return Quantity::from_raw(largest);
+  return Quantity::from_raw(total.raw() + more.raw());
+}
+
 std::vector<LadderRow> rows_of(const std::vector<feed::BookLevel>& levels, std::size_t depth,
                                Ladder& ladder) {
   std::vector<LadderRow> rows;
   rows.reserve(std::min(depth, levels.size()));
   Quantity running;
   for (std::size_t i = 0; i < levels.size() && i < depth; ++i) {
-    running += levels[i].quantity;
+    running = add_saturating(running, levels[i].quantity);
     rows.push_back(LadderRow{levels[i].price, levels[i].quantity, running});
 
     ladder.largest = std::max(ladder.largest, levels[i].quantity);
