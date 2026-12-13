@@ -1,25 +1,36 @@
 // Reading and writing fixture files.
 
 #include "feed/fixture.hpp"
+#include "feed/parse.hpp"
 #include "feed/support/tls_test_server.hpp"  // TempFile
-#include "support/printers.hpp"              // IWYU pragma: keep
+#include "feed/types.hpp"
+#include "support/printers.hpp"  // IWYU pragma: keep
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cstddef>
+#include <filesystem>
 #include <string>
+#include <variant>
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::MessageMatches;
 using fauxchange::Timestamp;
+using fauxchange::feed::DepthDiff;
+using fauxchange::feed::DepthSnapshot;
 using fauxchange::feed::Fixture;
 using fauxchange::feed::FixtureError;
 using fauxchange::feed::FixtureKind;
 using fauxchange::feed::FixtureMeta;
 using fauxchange::feed::FixtureWriter;
 using fauxchange::feed::load_fixture;
+using fauxchange::feed::parse_depth_snapshot;
 using fauxchange::feed::parse_fixture;
+using fauxchange::feed::parse_stream_message;
+using fauxchange::feed::PublicTrade;
+using fauxchange::feed::StreamMessage;
 using fauxchange::feed::test::TempFile;
 
 namespace {
@@ -113,4 +124,65 @@ TEST_CASE("fixture: malformed files are errors that name the line", "[fixture]")
 
 TEST_CASE("fixture: a missing file is a FixtureError", "[fixture]") {
   CHECK_THROWS_AS(load_fixture("/nonexistent/fixture.jsonl"), FixtureError);
+}
+
+TEST_CASE("fixture: every file in tests/fixtures loads and every record parses", "[fixture]") {
+  // This guards the files themselves: the book-sync specification replays them, and a
+  // fixture that stopped parsing would make those tests fail for the wrong reason.
+  const std::filesystem::path root =
+      std::filesystem::path(FAUXCHANGE_SOURCE_DIR) / "tests" / "fixtures";
+  std::size_t files = 0;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+    if (entry.path().extension() != ".jsonl") continue;
+    CAPTURE(entry.path().string());
+    ++files;
+
+    const Fixture fixture = load_fixture(entry.path());
+    CHECK_FALSE(fixture.meta.symbol.empty());
+    // Hand-written files live in synthetic/ and say so in their meta line; recordings do not.
+    CHECK(fixture.meta.synthetic == (entry.path().parent_path().filename() == "synthetic"));
+    CHECK_FALSE(fixture.records.empty());
+
+    for (std::size_t i = 0; i < fixture.records.size(); ++i) {
+      CAPTURE(i);
+      const auto& record = fixture.records[i];
+      if (record.kind == FixtureKind::Snapshot) {
+        CHECK(std::holds_alternative<DepthSnapshot>(parse_depth_snapshot(record.payload)));
+      } else {
+        const StreamMessage message = parse_stream_message(record.payload);
+        CHECK((std::holds_alternative<DepthDiff>(message) ||
+               std::holds_alternative<PublicTrade>(message)));
+      }
+    }
+  }
+  CHECK(files == 6);
+}
+
+TEST_CASE("fixture: the recorded session holds what the README says it holds", "[fixture]") {
+  const Fixture fixture = load_fixture(std::filesystem::path(FAUXCHANGE_SOURCE_DIR) / "tests" /
+                                       "fixtures" / "binance_us_btcusdt_2026-12-13.jsonl");
+
+  CHECK(fixture.meta.exchange == "binance.us");
+  CHECK(fixture.meta.symbol == "BTCUSDT");
+  CHECK_FALSE(fixture.meta.synthetic);
+
+  std::size_t diffs = 0;
+  std::size_t trades = 0;
+  std::size_t snapshots = 0;
+  for (const auto& record : fixture.records) {
+    if (record.kind == FixtureKind::Snapshot) {
+      ++snapshots;
+      continue;
+    }
+    const StreamMessage message = parse_stream_message(record.payload);
+    if (std::holds_alternative<DepthDiff>(message)) ++diffs;
+    if (std::holds_alternative<PublicTrade>(message)) ++trades;
+  }
+  CHECK(diffs == 349);
+  CHECK(trades == 11);
+  CHECK(snapshots == 12);
+  // Records are in the order they were received.
+  for (std::size_t i = 1; i < fixture.records.size(); ++i) {
+    CHECK(fixture.records[i - 1].received_at <= fixture.records[i].received_at);
+  }
 }

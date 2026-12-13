@@ -22,8 +22,9 @@ class RateMeter {
 
   /// The average rate over the window ending at `now`. Forgets arrivals older than that.
   [[nodiscard]] double per_second(Timestamp now) {
-    while (!arrivals_.empty() && now - arrivals_.front() >= window_)
+    while (!arrivals_.empty() && now - arrivals_.front() >= window_) {
       arrivals_.pop_front();
+    }
     const double seconds = std::chrono::duration<double>(window_).count();
     return static_cast<double>(arrivals_.size()) / seconds;
   }

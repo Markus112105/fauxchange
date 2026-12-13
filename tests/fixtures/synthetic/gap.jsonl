@@ -1,0 +1,18 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"Two update IDs go missing. The book is discarded, and the diff that revealed the gap becomes the first buffered event of the resync."}
+
+# 0, 1: sync. The snapshot (401) lies inside the buffered diff [401,402].
+{"kind":"stream","t":4000000,"data":{"e":"depthUpdate","E":4000,"s":"TESTUSDT","U":401,"u":402,"b":[["20.00","1.0"]],"a":[]}}
+{"kind":"snapshot","t":4050000,"limit":5000,"data":{"lastUpdateId":401,"bids":[["20.00","5.0"],["19.00","1.0"]],"asks":[["21.00","1.0"]]}}
+# 2: [403,404] follows directly.
+{"kind":"stream","t":4100000,"data":{"e":"depthUpdate","E":4100,"s":"TESTUSDT","U":403,"u":404,"b":[],"a":[["21.00","2.0"]]}}
+# 3: [407,408]. Updates 405 and 406 never arrived: a gap.
+{"kind":"stream","t":4200000,"data":{"e":"depthUpdate","E":4200,"s":"TESTUSDT","U":407,"u":408,"b":[["20.50","1.0"]],"a":[]}}
+# 4: [409,410] arrives while there is no book, and is buffered.
+{"kind":"stream","t":4300000,"data":{"e":"depthUpdate","E":4300,"s":"TESTUSDT","U":409,"u":410,"b":[],"a":[["22.00","1.0"]]}}
+# 5: the resync snapshot, as of 407: inside the diff that revealed the gap. The snapshot
+#    has the bid at 20.50 as 0.4; record 3 then sets it to 1.0. A book that ends with 0.4
+#    there has thrown record 3 away.
+{"kind":"snapshot","t":4350000,"limit":5000,"data":{"lastUpdateId":407,"bids":[["20.50","0.4"],["20.00","1.0"],["19.00","1.0"]],"asks":[["21.00","2.0"]]}}
+# 6: [411,411] follows directly.
+{"kind":"stream","t":4400000,"data":{"e":"depthUpdate","E":4400,"s":"TESTUSDT","U":411,"u":411,"b":[["19.00","0.0"]],"a":[]}}

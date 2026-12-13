@@ -1,0 +1,13 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"The snapshot is newer than everything buffered. Diffs it already covers arrive afterwards and are ignored."}
+
+# 0: buffered.
+{"kind":"stream","t":3000000,"data":{"e":"depthUpdate","E":3000,"s":"TESTUSDT","U":301,"u":302,"b":[["10.00","1.0"]],"a":[]}}
+# 1: the snapshot is as of 310, past the only buffered diff.
+{"kind":"snapshot","t":3050000,"limit":5000,"data":{"lastUpdateId":310,"bids":[["10.00","2.0"]],"asks":[["11.00","1.0"]]}}
+# 2: [303,308] is entirely older than the snapshot. Applying it would set the bid to 7.0.
+{"kind":"stream","t":3100000,"data":{"e":"depthUpdate","E":3100,"s":"TESTUSDT","U":303,"u":308,"b":[["10.00","7.0"]],"a":[]}}
+# 3: [309,312] straddles 310 and is applied.
+{"kind":"stream","t":3200000,"data":{"e":"depthUpdate","E":3200,"s":"TESTUSDT","U":309,"u":312,"b":[["10.00","3.0"]],"a":[]}}
+# 4: [313,313] follows directly.
+{"kind":"stream","t":3300000,"data":{"e":"depthUpdate","E":3300,"s":"TESTUSDT","U":313,"u":313,"b":[],"a":[["11.00","0.0"],["12.00","1.0"]]}}

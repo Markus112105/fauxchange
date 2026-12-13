@@ -1,0 +1,11 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"A snapshot older than the first buffered diff cannot be used. A newer one can."}
+
+# 0, 1: two buffered diffs.
+{"kind":"stream","t":2000000,"data":{"e":"depthUpdate","E":2000,"s":"TESTUSDT","U":201,"u":203,"b":[["50.00","1.0"]],"a":[]}}
+{"kind":"stream","t":2100000,"data":{"e":"depthUpdate","E":2100,"s":"TESTUSDT","U":204,"u":205,"b":[],"a":[["51.00","1.0"]]}}
+# 2: lastUpdateId 150 is far below the first buffered U (201). Updates 151 to 200 were
+#    never seen, so this snapshot cannot be joined to the stream.
+{"kind":"snapshot","t":2150000,"limit":5000,"data":{"lastUpdateId":150,"bids":[["49.00","1.0"]],"asks":[["52.00","1.0"]]}}
+# 3: lastUpdateId 204 lies inside the second buffered diff.
+{"kind":"snapshot","t":2250000,"limit":5000,"data":{"lastUpdateId":204,"bids":[["50.00","1.0"],["49.00","1.0"]],"asks":[["52.00","1.0"]]}}
