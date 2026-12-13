@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }} / ${{ matrix.config.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        config:
+          - { name: Release, build_type: Release, sanitize: "OFF" }
+          - { name: Sanitizers, build_type: Debug, sanitize: "ON" }
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Boost (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libboost-dev
+
+      - name: Install Boost (macOS)
+        if: runner.os == 'macOS'
+        run: brew install boost
+
+      # Matrix values reach the shell through the environment, not by text substitution.
+      - name: Configure
+        env:
+          BUILD_TYPE: ${{ matrix.config.build_type }}
+          SANITIZE: ${{ matrix.config.sanitize }}
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
+          -DFAUXCHANGE_SANITIZE="$SANITIZE"
+          -DFAUXCHANGE_WERROR=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build -LE engine --output-on-failure
+
+      # The engine tests specify Phase 1, which is not implemented yet, so this step is
+      # allowed to fail. When the engine is written, delete continue-on-error to make the
+      # specification a required check (docs/PLAN.md, Phase 1).
+      - name: Engine specification (expected to fail until Phase 1)
+        continue-on-error: true
+        run: ./build/bin/unit_tests "[engine]" --reporter compact

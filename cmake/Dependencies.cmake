@@ -11,9 +11,14 @@ if(POLICY CMP0135)
   cmake_policy(SET CMP0135 NEW)
 endif()
 
-# Config mode finds the BoostConfig.cmake that Boost itself installs (Boost 1.70+). It keeps
-# working on CMake 3.30+, where the old FindBoost module is deprecated.
-find_package(Boost 1.83 CONFIG REQUIRED)
+# Config mode finds the BoostConfig.cmake that Boost itself installs. It keeps working on
+# CMake 3.30+, where the old FindBoost module is deprecated. Module mode is the fallback for
+# systems whose Boost package ships without CMake config files.
+find_package(Boost 1.83 CONFIG QUIET)
+if(NOT Boost_FOUND)
+  find_package(Boost 1.83 REQUIRED)
+endif()
+message(STATUS "Boost ${Boost_VERSION} (headers: ${Boost_INCLUDE_DIRS})")
 find_package(Threads REQUIRED)
 
 FetchContent_Declare(
