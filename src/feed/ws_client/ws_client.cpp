@@ -25,6 +25,8 @@
 
 #include <atomic>
 #include <exception>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace fauxchange::feed {
@@ -197,7 +199,17 @@ class WsClient::Impl : public std::enable_shared_from_this<Impl> {
 
     const std::string host_header =
         config_.port == 443 ? config_.host : config_.host + ":" + std::to_string(config_.port);
-    co_await stream.async_handshake(host_header, target, asio::use_awaitable);
+    websocket::response_type response;
+    boost::system::error_code refused;
+    co_await stream.async_handshake(response, host_header, target,
+                                    asio::redirect_error(asio::use_awaitable, refused));
+    if (refused == websocket::error::upgrade_declined) {
+      // The server answered with an ordinary HTTP response. Its status is the useful part:
+      // 451, for one, is how an exchange refuses a location it does not serve.
+      throw std::runtime_error("the server declined the WebSocket upgrade with HTTP " +
+                               std::to_string(response.result_int()));
+    }
+    if (refused) throw boost::system::system_error(refused);
     if (halted()) co_return;
     connected = true;
     emit(WsEventKind::Connected, id, {});

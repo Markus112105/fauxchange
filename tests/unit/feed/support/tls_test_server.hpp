@@ -33,8 +33,10 @@ struct TestCertificate {
   std::string private_key_pem;
 };
 
-/// A new self-signed certificate for "localhost" and 127.0.0.1, valid for one day.
-[[nodiscard]] TestCertificate make_test_certificate();
+/// A new self-signed certificate, valid for one day. `alt_names` is its subject alternative
+/// name extension in OpenSSL's syntax; the default covers "localhost" and 127.0.0.1.
+[[nodiscard]] TestCertificate make_test_certificate(
+    const std::string& alt_names = "DNS:localhost,IP:127.0.0.1");
 
 /// A file in the system temp directory holding `contents`, removed on destruction.
 class TempFile {
@@ -83,6 +85,9 @@ class TlsTestServer {
 
   explicit TlsTestServer(HttpHandler handler);
   explicit TlsTestServer(WsScript script);
+  /// The same, presenting `certificate` in place of one made for this host.
+  TlsTestServer(HttpHandler handler, TestCertificate certificate);
+  TlsTestServer(WsScript script, TestCertificate certificate);
   ~TlsTestServer();
 
   TlsTestServer(const TlsTestServer&) = delete;
@@ -95,7 +100,7 @@ class TlsTestServer {
   [[nodiscard]] std::vector<SeenRequest> requests() const;
 
  private:
-  TlsTestServer(HttpHandler handler, WsScript script);
+  TlsTestServer(HttpHandler handler, WsScript script, TestCertificate certificate);
 
   boost::asio::awaitable<void> accept_loop();
   boost::asio::awaitable<void> http_session(boost::asio::ip::tcp::socket socket);

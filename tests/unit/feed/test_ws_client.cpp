@@ -29,6 +29,8 @@ using fauxchange::feed::WsClientConfig;
 using fauxchange::feed::WsEvent;
 using fauxchange::feed::WsEventKind;
 using fauxchange::feed::WsHandlers;
+using fauxchange::feed::test::make_test_certificate;
+using fauxchange::feed::test::TestHttpResponse;
 using fauxchange::feed::test::TlsTestServer;
 using fauxchange::feed::test::unused_port;
 using fauxchange::feed::test::wait_until;
@@ -189,6 +191,42 @@ TEST_CASE("ws client: refuses a server whose certificate it does not trust", "[w
   CHECK(recorder.frames().empty());
   CHECK_FALSE(script_ran);
   CHECK_FALSE(recorder.events().front().detail.empty());
+}
+
+TEST_CASE("ws client: refuses a certificate issued for another host name", "[ws_client]") {
+  std::atomic<bool> script_ran{false};
+  // Trusted and valid, but for a different host than the one the client connects to.
+  TlsTestServer server(
+      [&](TlsTestServer::WsStream& stream, const std::string&,
+          std::size_t) -> asio::awaitable<void> {
+        script_ran = true;
+        co_await hold_open(stream);
+      },
+      make_test_certificate("DNS:elsewhere.test"));
+  RecordingClient recorder(server.port(), server.ca_file());
+
+  recorder.client().start("/ws/btcusdt@depth");
+  REQUIRE(wait_until([&] { return recorder.count(WsEventKind::ConnectFailed) >= 1; }));
+
+  CHECK(recorder.count(WsEventKind::Connected) == 0);
+  CHECK_FALSE(script_ran);
+  CHECK(server.requests().empty());  // the upgrade request was never sent
+}
+
+TEST_CASE("ws client: says which HTTP status declined the upgrade", "[ws_client]") {
+  // An ordinary HTTP answer where a WebSocket upgrade was asked for. 451 is the status an
+  // exchange uses for a location it does not serve; the user needs to see that number.
+  TlsTestServer server([](const std::string&) {
+    return TestHttpResponse{451, R"({"code":0,"msg":"unavailable"})", {}, {}};
+  });
+  RecordingClient recorder(server.port(), server.ca_file());
+
+  recorder.client().start("/ws/btcusdt@depth");
+  REQUIRE(wait_until([&] { return recorder.count(WsEventKind::ConnectFailed) >= 1; }));
+
+  CHECK(recorder.count(WsEventKind::Connected) == 0);
+  CHECK(recorder.events().front().detail ==
+        "the server declined the WebSocket upgrade with HTTP 451");
 }
 
 TEST_CASE("ws client: reconnects after the server drops the connection", "[ws_client]") {

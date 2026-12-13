@@ -140,6 +140,9 @@ asio::awaitable<HttpResult> RestClient::State::fetch(std::shared_ptr<State> stat
     result = HttpResult{};
     result.error = error.what();
   }
+  // A failure is stamped too. The caller schedules its retry from this time; left at zero,
+  // every retry would look overdue and be sent at once.
+  if (!result.error.empty()) result.received_at = state->clock.now();
   co_return result;
 }
 
