@@ -1,19 +1,25 @@
 # Design
 
-fauxchange is a local mock exchange with a Binance-compatible Spot API. It has two modes:
+fauxchange is two things that share one codebase:
 
-- **Sandbox.** A price-time-priority matching engine with fake balances. Local clients trade
-  against each other.
-- **Replay.** Recorded market data (depth diffs and trades) is played back on a virtual
-  clock, and user orders fill against it.
+- **A terminal order-book viewer on a verified feed** (Phase V, in progress). It follows a
+  real exchange's public market data, keeps a local order book, checks that book against the
+  exchange, and never shows a book it cannot vouch for as if it were live.
+- **A local mock exchange with a Binance-compatible Spot API** (Phases 1 to 6, planned). It
+  has two modes:
+  - **Sandbox.** A price-time-priority matching engine with fake balances. Local clients
+    trade against each other.
+  - **Replay.** Recorded market data (depth diffs and trades) is played back on a virtual
+    clock, and user orders fill against it.
 
-Fault injection (latency, dropped messages, disconnects, rate-limit errors, sequence gaps)
-sits on top of both.
+  Fault injection (latency, dropped messages, disconnects, rate-limit errors, sequence gaps)
+  sits on top of both.
 
 This document records the rules the code must follow and the decisions made so far. The
-roadmap is in [PLAN.md](PLAN.md). At the time of writing only Phase 0 exists: the build, the
-common types, the engine interface, and two REST endpoints. Sections below say which parts
-are built and which are planned.
+roadmap is in [PLAN.md](PLAN.md). Built so far: the build, the common types, the engine
+interface, two REST endpoints (Phase 0), and the feed clients, the viewer and its DEMO mode
+(Phase V). The book-sync and verifier logic behind the viewer's live mode is specified by
+tests and not yet written. Sections below say which parts are built and which are planned.
 
 ## Architecture rules
 
@@ -35,9 +41,14 @@ first, with a reason.
 6. **A state hash exists.** A hash function over the order book and balances backs the
    determinism tests.
 7. **API facts are checked, not remembered.** Endpoint paths, field names, and error codes
-   are verified against Binance's current official Spot API docs. Anything that could not
-   be verified is marked `UNVERIFIED` in a comment and listed in
+   are verified against the current official API docs: Binance's Spot API docs for the mock
+   exchange, and the docs of whichever exchange the feed reads for `src/feed`. Anything that
+   could not be verified is marked `UNVERIFIED` in a comment and listed in
    [COMPATIBILITY.md](COMPATIBILITY.md#unverified).
+
+The feed's book logic (`src/feed/book_sync`, `src/feed/verifier`) is held to rules 1, 2, 3
+and 5 exactly as the engine is: deterministic, no clock, no I/O, fixed-point. See
+[Feed and viewer](#feed-and-viewer).
 
 How each rule is enforced today:
 
@@ -54,19 +65,29 @@ How each rule is enforced today:
 ## Repository layout
 
 ```
-src/common/         fixed-point types, Clock interface, config
-src/engine/         order book, matching, balances        (owner-written; interface only so far)
-src/api/rest/       REST handlers, signature checking, error mapping
-src/api/ws/         WebSocket stream server                (Phase 3)
-src/replay/         recorder, log format, fill model       (Phase 4; fill model is owner-written)
-src/faults/         fault injection                        (Phase 5)
-src/main.cpp        wiring only
-tests/unit/         Catch2 tests
-tests/compat/       Python tests running real client libraries against the server
-tests/conformance/  scripts diffing response shapes against the Spot Testnet (Phase 2)
-bench/              benchmark harness calling the engine directly, no network
-docs/               PLAN.md, DESIGN.md, FILL_MODEL.md, COMPATIBILITY.md
-config/             example config file
+src/common/              fixed-point types, Clock interface, config
+src/engine/              order book, matching, balances   (owner-written; interface only so far)
+src/api/rest/            REST handlers, signature checking, error mapping
+src/api/ws/              WebSocket stream server           (Phase 3)
+src/replay/              recorder, log format, fill model  (Phase 4; fill model is owner-written)
+src/faults/              fault injection                   (Phase 5)
+src/main.cpp             wiring only
+src/feed/                reading a real exchange's public market data (Phase V)
+src/feed/ws_client/      TLS WebSocket client: reconnect with backoff, ping/pong
+src/feed/rest_client/    HTTPS GET, for depth snapshots
+src/feed/book_sync/      the local order book           (owner-written; interface only so far)
+src/feed/verifier/       state machine, reconciliation,
+                         invariants, history            (owner-written; interface only so far)
+src/viewer/              the terminal UI
+src/viewer/demo/         TEMPORARY: placeholder book and fixture replay for DEMO mode
+tools/capture/           records raw feed messages into a fixture file
+tests/unit/              Catch2 tests
+tests/fixtures/          recorded and hand-written market data the tests replay
+tests/compat/            Python tests running real client libraries against the server
+tests/conformance/       scripts diffing response shapes against the Spot Testnet (Phase 2)
+bench/                   benchmark harness calling the engine directly, no network
+docs/                    PLAN.md, DESIGN.md, FILL_MODEL.md, COMPATIBILITY.md
+config/                  example config files
 ```
 
 Each directory under `src/` builds as one static library, and the link lines are the
@@ -76,8 +97,16 @@ dependency rules:
 fauxchange (main.cpp) ──> fauxchange_api ──> fauxchange_common
                                     └─────> Boost (Asio, Beast), nlohmann/json
 bench ──────────────────> fauxchange_engine ──> fauxchange_common
+viewer ─────────────────> fauxchange_viewer ──> fauxchange_feed ──> fauxchange_feed_core ──> fauxchange_common
+                                    │                   └─────> Boost (Asio, Beast), OpenSSL, nlohmann/json
+                                    └─────> FTXUI
+capture ────────────────> fauxchange_feed
 unit_tests ─────────────> all of the above
 ```
+
+`fauxchange_feed_core` is `src/feed/book_sync` and `src/feed/verifier`. Like the engine, it
+links `fauxchange_common` and nothing else, so the book logic cannot reach the network, a
+JSON parser, or the terminal even by accident.
 
 `fauxchange_common` uses nlohmann/json privately, for the config loader only. Nothing that
 links `fauxchange_common` can see JSON headers through it.
@@ -155,6 +184,106 @@ what a single-threaded engine needs, and there are no locks anywhere.
 If I/O ever needs its own threads, the rule stays the same: only one thread touches the
 engine, and other threads hand it commands through a queue.
 
+The viewer is the first program here with more than one thread, and it follows that rule.
+See [Feed and viewer](#feed-and-viewer).
+
+## Feed and viewer
+
+Built in Phase V, except where marked.
+
+```
+                       network thread                          feed thread                       UI thread
+                ┌──────────────────────────┐          ┌──────────────────────────┐        ┌───────────────────┐
+exchange ─wss──>│ WsClient    stamp, parse │          │ FeedDriver               │        │ render at a fixed │
+exchange <─https│ RestClient  stamp, parse │─ queue ─>│   BookSync      (owner)  │─ view ─>│ frame rate        │
+                └──────────────────────────┘          │   verifier      (owner)  │        └───────────────────┘
+                              ▲                        └────────────┬─────────────┘                  │
+                              └──── snapshot requests, reconnect ───┘ <──── resync, switch symbol ───┘
+```
+
+### The threading rule
+
+**Network threads enqueue. One thread owns the book.**
+
+- The **network thread** runs the WebSocket and REST clients on one `io_context`. For each
+  message it reads the `Clock` for a receive timestamp, parses the JSON into a `DepthDiff`,
+  `PublicTrade` or `DepthSnapshot`, and pushes the result onto a `MessageQueue`. It never
+  touches the book, the verifier, or anything they own.
+- The **feed thread** is the only thread that calls `BookSync` or the verifier. It takes
+  one message at a time off the queue and hands it to the `FeedDriver`. What the driver
+  wants from the network (a snapshot, a reconnect) it asks for by posting to the network
+  thread; the answer comes back through the same queue. After each batch of messages the
+  feed thread builds a `FeedView`, a plain copy with no ties to the book, and publishes it.
+- The **UI thread** takes the latest published `FeedView` once per frame, draws it, and
+  sleeps until the next frame. Publishing and reading are each a pointer copy under a lock
+  (`Published<T>`), so a slow terminal cannot hold up the feed and a burst of messages
+  cannot hold up the picture. Key presses that concern the feed ("r", "s") are put on the
+  same queue as everything else.
+
+The queue is unbounded. Its high-water mark is recorded; a consumer that falls behind shows
+up there, and bounding the queue is a decision for when that has been seen to happen.
+
+### Who writes what
+
+| Part | Where | Written by |
+|---|---|---|
+| WebSocket and REST clients, parser, config, queue, fixtures | `src/feed` | contributors |
+| Applying snapshots and diffs to a local book | `src/feed/book_sync` | the owner |
+| Sync state machine, reconciliation, ghost pruning, invariants, history | `src/feed/verifier` | the owner |
+| `FeedDriver` and `LiveFeed`: calling the above in the right order | `src/feed` | contributors |
+| Terminal UI | `src/viewer` | contributors |
+| Placeholder book and fixture replay for DEMO mode | `src/viewer/demo` | contributors; temporary |
+
+The driver holds no opinions about order books. Every judgment (is this diff in sequence,
+does the book match, is it crossed, can it be trusted) is made by an owner-written function
+and the driver acts on the answer.
+
+### How the architecture rules apply
+
+| Rule | In the feed |
+|---|---|
+| Deterministic | `BookSync`, the verifier and `FeedDriver` are single-threaded and take everything as arguments. The same messages in the same order give the same book and the same verdicts, which is what lets the tests replay fixture files. |
+| No clock in book logic | None of them reads a clock. Receive timestamps are stamped by the clients from the `Clock` they are given, and the driver is passed the time with every call. The tests use a `VirtualClock` and hand-made timestamps. |
+| I/O at the edges | `fauxchange_feed_core` links only `fauxchange_common`. The driver returns the I/O it wants as a value (`DriverActions`); `LiveFeed` performs it. |
+| Fixed point | Prices and quantities are `Price` and `Quantity` from the parser to the screen. The parser rejects JSON numbers where the exchange sends decimal strings. The viewer formats them with integer math. |
+| Checked API facts | `src/feed/endpoints.hpp` and `parse.hpp` cite the exchange's docs. The list of what the feed uses is in [COMPATIBILITY.md](COMPATIBILITY.md#endpoints-the-feed-reads). |
+
+### Trust
+
+The sync state machine has four states and one of them means "this book follows the
+exchange": SYNCED. Everything a reader needs is in `FeedView::trustworthy`.
+
+When the book stops being trusted, the driver keeps the last trusted top of book for
+display. The viewer draws it dimmed, under a banner that says STALE and names the state, so
+a stale book is never on screen looking like a live one. The same goes for DEMO mode's
+scripted states.
+
+Trust is lost on: a gap in update IDs, a lost connection, a stalled stream, a failed
+reconciliation, a violated invariant, and a requested resync. It is regained only by
+completing the exchange's documented sync procedure again.
+
+### Reconciliation, and why update IDs must match
+
+A book can pass every sequence check and still be wrong, for example if the exchange stops
+reporting a level without sending its removal. So every `reconcile.interval_seconds` the
+driver fetches a fresh REST snapshot and compares the top N levels of each side.
+
+**Comparing at mismatched update IDs gives false alarms.** A snapshot taken at update 1000
+and a local book at update 1003 differ by three updates that nobody got wrong. Reporting a
+match rate for that pair would turn ordinary market activity into "desyncs", and the busier
+the market the worse the number would look. `reconcile()` therefore compares only when the
+two update IDs are equal and otherwise reports `Misaligned`, which is counted separately
+and is never a verdict on the book. How a snapshot and the book are brought to the same
+update ID is [an open question](#open-questions-for-the-feed).
+
+### DEMO mode
+
+Until `BookSync` and the verifier exist, live mode exits with a message that says what is
+missing. `viewer --demo <fixture>` replays a recorded fixture through `PlaceholderBook`, a
+few lines that write levels into two maps and ignore update IDs altogether. It lives in
+`src/viewer/demo`, outside `src/feed/book_sync`, with TEMPORARY at the top of every file.
+Every frame says DEMO, and no match rate is ever shown in it, because nothing is measured.
+
 ## Configuration format: JSON
 
 The config file is JSON, parsed with comments allowed. The reasons:
@@ -181,7 +310,8 @@ Unknown keys are errors, so a misspelled option fails at startup instead of bein
 | nlohmann/json | 3.12.0 | fetched at configure time, pinned by SHA-256 |
 | spdlog | 1.17.0 | fetched at configure time, pinned by SHA-256 |
 | Catch2 | 3.16.1 | fetched at configure time, pinned by SHA-256 |
-| OpenSSL | not linked yet | system package; needed from Phase 2 for HMAC-SHA256 |
+| OpenSSL | 3.0 or newer; tested with 4.1 | system package; TLS for the feed clients, and HMAC-SHA256 from Phase 2 |
+| FTXUI | 7.0.3 | fetched at configure time, pinned by SHA-256; the viewer's terminal UI |
 
 Python (pytest, ccxt, python-binance) is used only under `tests/compat`, in its own virtual
 environment.
@@ -190,8 +320,9 @@ environment.
 
 | Suite | What it checks | Command |
 |---|---|---|
-| Unit tests | `src/common`, the REST router, and the HTTP server over a loopback socket | `ctest --test-dir build -LE engine` |
+| Unit tests | `src/common`, the REST router and HTTP server, the feed clients against a loopback TLS server, the parser, config and fixtures, and the viewer's drawing and DEMO mode | `ctest --test-dir build -LE "engine\|feedspec"` |
 | Engine specification | The behavior Phase 1 must implement. Fails until then. | `ctest --test-dir build -L engine` |
+| Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Fails until Phase V is implemented. | `ctest --test-dir build -L feedspec` |
 | Compat tests | Unmodified ccxt and python-binance against the running server | `pytest tests/compat` |
 | Conformance (Phase 2) | Response shapes against the real Spot Testnet | — |
 | Sanitizers | All of the above under ASan and UBSan | configure with `-DFAUXCHANGE_SANITIZE=ON` |
@@ -220,6 +351,93 @@ change any of them in Phase 1 by changing the tests and the contract in
   call; if the benchmark shows that matters, switch to a caller-owned buffer.
 - **Test orders never share an account.** The engine tests give every order its own account
   id, so they hold under any self-trade rule.
+
+## Decisions made in Phase V
+
+Defaults chosen while writing the interfaces and their tests. Like the Phase 0 ones, they
+are the owner's to change, by changing the tests and the header comments together.
+
+- **Default exchange: binance.us.** From the development machine `api.binance.com` and
+  `stream.binance.com` answer HTTP 451; `api.binance.us` and `stream.binance.us` work. Both
+  base URLs are config values (`exchange.rest_base_url`, `exchange.ws_base_url`) and appear
+  nowhere in the code.
+- **TLS only.** The feed clients accept `https` and `wss` base URLs and nothing else, and
+  verify the server's certificate and host name. There is no plain-text mode to
+  misconfigure. Tests use a loopback TLS server with a throwaway certificate.
+- **`BookSync` reports, the state machine judges.** `BookSync` returns what happened to
+  each diff and snapshot (`Applied`, `Gap`, `TooOld`, ...) and knows nothing of the four
+  states. The driver turns outcomes into events for `SyncStateMachine`. Each piece can be
+  tested without the other.
+- **After a gap, the diff that revealed it is kept.** The documented procedure says to
+  restart from the beginning, and the first step of that is buffering. The gapped diff is
+  the first event of the new stream, so `BookSync` keeps it rather than waiting for another.
+- **A diff that overlaps the book's update ID and runs past it is applied.** That is the
+  documented rule read literally (`u` not less than the book's ID, `U` not greater than the
+  ID plus one), and it is the same rule that lets the first diff straddle the snapshot.
+- **A best bid equal to the best ask counts as crossed.**
+- **The ghost retention rule.** A local level is pruned once a reference snapshot at the
+  same update ID, whose price range covers the level, no longer has it. Levels beyond the
+  reference's last price are not judged at all.
+- **A mismatch at the same update ID fails the reconciliation** (`min_match_percent` 100),
+  and a failed reconciliation is a resync. Ghost levels outside the top N are pruned without
+  one.
+- **Any frame shows the stream is alive,** including the server's pings. A stall means
+  nothing at all has arrived for `invariants.stall_seconds`.
+- **A stall replaces the connection.** A silent stream cannot be told apart from a dead one.
+- **A desync event is recorded once per loss of trust.** Trouble while the book is already
+  untrusted is not a second one.
+- **Before the first sync, trouble leaves the state at INITIALIZING.** OUT_OF_SYNC and
+  RESYNCING both say there was a good book once.
+- **The REST client opens a connection per request.** Snapshots are seconds apart; a fresh
+  connection cannot inherit a half-broken one.
+- **FTXUI for the terminal UI,** as planned. No reason was found to use anything else. The
+  frame loop is driven by hand (`Loop::RunOnce`) so the frame rate is fixed and the UI never
+  blocks on input.
+- **Fixture files are JSON Lines holding the raw messages byte for byte.** Tests parse them
+  with the parser the live feed uses, so a fixture exercises the same code path as the wire.
+
+## Open questions for the feed
+
+For the owner, in Phase V. The tests leave each of these open on purpose.
+
+1. **Aligning a reference snapshot with the book.** Depth diffs arrive in batches, so the
+   local book only ever exists at the update IDs where a batch ends. A snapshot's
+   `lastUpdateId` can be one of those, or fall inside a batch, or be ahead of or behind the
+   book when it arrives. `align()` in `verifier/reconcile.hpp` is where the policy goes;
+   only "equal IDs: compare now" is specified. Options: compare only on arrival and discard
+   otherwise; hold a snapshot that is ahead and compare when the book reaches exactly that
+   ID; keep recent book states to meet a snapshot that is behind; or ask again until one
+   lands. One data point, not a rule: in the recorded fixture (a quiet two minutes, a diff
+   every 221 ms at the median) all eleven reference snapshots arrived with a `lastUpdateId`
+   equal to the final update ID of the last diff already received. A busy market may look
+   nothing like that.
+2. **A diff whose final update ID equals the book's.** The documented text says to ignore an
+   event whose `u` is *less than* the book's ID in one place and to discard buffered events
+   whose `u` is *less than or equal to* the snapshot's in another. Applying such a diff is
+   harmless (it restates the book), so the test accepts either `Applied` or `Stale`.
+3. **A snapshot whose `lastUpdateId` is one less than the first buffered diff's `U`.** Step
+   4 of the procedure rejects it ("strictly less than"), although the diff would follow on
+   from it exactly. No test covers this boundary.
+4. **Strictness after sync.** The rule is often stated as "each diff's first update ID
+   must follow the previous diff's last". The documented procedure is looser: it also
+   accepts an overlapping diff. The tests follow the documented procedure. If strictness is
+   wanted, the test to change is "a diff that overlaps the book's update ID and runs past it
+   is applied".
+5. **What a stall is.** The exchange documents a ping every 20 seconds, so with the default
+   `invariants.stall_seconds` of 30 a healthy but quiet stream never stalls. That also means a
+   stream that stays connected and stops sending diffs is not caught by this check; only
+   reconciliation would notice, as a snapshot the book never catches up with.
+6. **How deep the reference snapshot goes.** The ghost rule can only judge prices the
+   reference covers. `reconcile.snapshot_limit` is 1000 (request weight 50); 5000 would
+   cover far more of the book at weight 250 per check. Whether the exchange ever leaves a
+   ghost level behind has not been observed either way.
+7. **A snapshot arriving for a book that is already synced,** or with nothing buffered. The
+   driver never does this (it calls `reset()` first), so `BookSync::on_snapshot` is
+   unspecified there.
+8. **A gap inside the buffered diffs** when the snapshot arrives. `SnapshotOutcome` has no
+   value for it.
+9. **Whether DEMO mode outlives the placeholder.** Once `BookSync` exists the replay could
+   run through it, which would make the demo an honest offline mode. Or it can go.
 
 ## Open decisions
 
