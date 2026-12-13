@@ -177,7 +177,7 @@ Unknown keys are errors, so a misspelled option fails at startup instead of bein
 
 | Dependency | Version | How it is obtained |
 |---|---|---|
-| Boost (Asio, Beast) | 1.83 or newer; developed against 1.92 | system package, header-only use |
+| Boost (Asio, Beast) | 1.83 or newer; tested with 1.83 and 1.92 | system package, header-only use |
 | nlohmann/json | 3.12.0 | fetched at configure time, pinned by SHA-256 |
 | spdlog | 1.17.0 | fetched at configure time, pinned by SHA-256 |
 | Catch2 | 3.16.1 | fetched at configure time, pinned by SHA-256 |

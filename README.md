@@ -13,15 +13,15 @@ trading bot can point its base URL at localhost and run unmodified.
 
 What works today:
 
-- The server builds on macOS and starts from a JSON config file.
+- The server builds on macOS and Linux and starts from a JSON config file.
 - `GET /api/v3/ping` returns `{}`.
 - `GET /api/v3/time` returns `{"serverTime": <milliseconds>}`.
 - ccxt 4.5.97 and python-binance 1.0.38 can call both endpoints with only the base URL
   changed.
 
 What does not exist yet: the matching engine, orders, balances, market data, WebSocket
-streams, replay, and fault injection. The Linux build has not been run yet; CI will be its
-first test. See the [roadmap](docs/PLAN.md) for the order these arrive in.
+streams, replay, and fault injection. See the [roadmap](docs/PLAN.md) for the order these
+arrive in.
 
 ## What it is for
 

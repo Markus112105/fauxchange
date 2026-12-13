@@ -44,7 +44,8 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
 - [x] Example config in `config/`
 - [x] GitHub Actions workflow for Linux and macOS
 - [ ] CI has run and is green on both platforms. The workflow is written but has never run:
-      nothing has been pushed yet. The Linux build is untested until it does.
+      nothing has been pushed yet. Its steps pass when run by hand on macOS (Apple clang 21,
+      Boost 1.92) and in an Ubuntu 24.04 container (GCC 13.3, Boost 1.83).
 
 **Done when:** CI is green for the build, ping/time tests pass, engine tests compile and
 fail with clear TODO messages.
