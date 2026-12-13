@@ -72,6 +72,17 @@ FeedConfig test_config() {
   return config;
 }
 
+// A trade on the driver's symbol. What it trades is of no interest to the tests that use it:
+// it is there as a message on the stream.
+PublicTrade a_trade(std::uint64_t id) {
+  PublicTrade trade;
+  trade.symbol = "TESTUSDT";
+  trade.trade_id = id;
+  trade.price = price("100.00");
+  trade.quantity = *fauxchange::Quantity::parse("1.0");
+  return trade;
+}
+
 // The only snapshot request in `actions`. Fails the test if there is not exactly one.
 SnapshotRequest only_request(const DriverActions& actions) {
   REQUIRE(actions.snapshot_requests.size() == 1);
@@ -230,14 +241,19 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
   static_cast<void>(driver.on_connected(kStart));
   const SnapshotRequest first = only_request(driver.on_diff(diff_at(source, 0), kStart));
 
+  // The stream keeps delivering all the while (a message at least every 30 s), so that it is
+  // the rate limit holding the requests back and not the stall check ending the tick early.
   SECTION("for as long as Retry-After says") {
     static_cast<void>(
         driver.on_snapshot_failed(first.id, "HTTP 429", true, std::chrono::seconds(45), kStart));
 
     CHECK(driver.on_tick(after(std::chrono::seconds(1))).snapshot_requests.empty());
-    CHECK(driver.on_tick(after(std::chrono::milliseconds(44'999))).snapshot_requests.empty());
+    driver.on_trade(a_trade(1), after(std::chrono::seconds(20)));
     CHECK(driver.on_diff(diff_at(source, 1), after(std::chrono::seconds(44)))
               .snapshot_requests.empty());
+    const DriverActions just_before = driver.on_tick(after(std::chrono::milliseconds(44'999)));
+    CHECK(just_before.snapshot_requests.empty());
+    CHECK(just_before.reconnect_reason.empty());
     CHECK(only_request(driver.on_tick(after(std::chrono::seconds(45)))).purpose ==
           SnapshotPurpose::Sync);
   }
@@ -245,8 +261,88 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
     static_cast<void>(
         driver.on_snapshot_failed(first.id, "HTTP 418", true, std::chrono::seconds(0), kStart));
 
-    CHECK(driver.on_tick(after(std::chrono::seconds(59))).snapshot_requests.empty());
+    driver.on_trade(a_trade(1), after(std::chrono::seconds(25)));
+    driver.on_trade(a_trade(2), after(std::chrono::seconds(50)));
+    const DriverActions just_before = driver.on_tick(after(std::chrono::seconds(59)));
+    CHECK(just_before.snapshot_requests.empty());
+    CHECK(just_before.reconnect_reason.empty());
     CHECK(driver.on_tick(after(std::chrono::seconds(60))).snapshot_requests.size() == 1);
+  }
+}
+
+TEST_CASE("driver: sync snapshots that keep failing are asked for less and less often",
+          "[feed_driver][feedspec]") {
+  // A snapshot of 5000 levels is the heaviest request the feed makes. Retrying one every
+  // second for as long as a fault lasts would by itself exceed the exchange's request
+  // budget, so each failure in a row doubles the wait: 1 s, 2 s, 4 s, ... up to a minute.
+  const Fixture source = fixture("synthetic/sync_basic.jsonl");
+  FeedDriver driver(test_config(), "TESTUSDT");
+  static_cast<void>(driver.on_connected(kStart));
+  SnapshotRequest request = only_request(driver.on_diff(diff_at(source, 0), kStart));
+
+  Timestamp now = kStart;
+  std::uint64_t trade_id = 0;
+  const auto fail_and_expect_retry_after = [&](std::chrono::seconds wait) {
+    CAPTURE(wait.count());
+    static_cast<void>(
+        driver.on_snapshot_failed(request.id, "timed out", false, std::chrono::seconds(0), now));
+    driver.on_trade(a_trade(++trade_id), now);  // the stream itself is healthy
+    CHECK(driver.on_tick(now + (wait - std::chrono::milliseconds(1))).snapshot_requests.empty());
+    now = now + wait;
+    request = only_request(driver.on_tick(now));
+    CHECK(request.purpose == SnapshotPurpose::Sync);
+  };
+
+  fail_and_expect_retry_after(std::chrono::seconds(1));
+  fail_and_expect_retry_after(std::chrono::seconds(2));
+  fail_and_expect_retry_after(std::chrono::seconds(4));
+  fail_and_expect_retry_after(std::chrono::seconds(8));
+  fail_and_expect_retry_after(std::chrono::seconds(16));
+
+  // The next wait is 32 s. That is longer than the 30 s stall limit, so from here on the
+  // stream has to say something in between for the tick to get as far as the retry.
+  SECTION("a snapshot that cannot be used counts the same as one that failed") {
+    // As of update 50, while the buffered diff starts at 101: updates 51 to 100 are missing.
+    DepthSnapshot too_old = snapshot_at(source, 3);
+    too_old.last_update_id = 50;
+    static_cast<void>(driver.on_snapshot(request.id, too_old, now));
+    driver.on_trade(a_trade(++trade_id), now);
+    driver.on_trade(a_trade(++trade_id), now + std::chrono::seconds(20));
+    CHECK(driver.on_tick(now + std::chrono::milliseconds(31'999)).snapshot_requests.empty());
+    CHECK(only_request(driver.on_tick(now + std::chrono::seconds(32))).purpose ==
+          SnapshotPurpose::Sync);
+  }
+  SECTION("the wait never grows beyond a minute") {
+    // 32 s and 64 s would be next; the second is capped at 60 s.
+    static_cast<void>(
+        driver.on_snapshot_failed(request.id, "timed out", false, std::chrono::seconds(0), now));
+    driver.on_trade(a_trade(++trade_id), now);
+    driver.on_trade(a_trade(++trade_id), now + std::chrono::seconds(20));
+    now = now + std::chrono::seconds(32);
+    request = only_request(driver.on_tick(now));
+
+    static_cast<void>(
+        driver.on_snapshot_failed(request.id, "timed out", false, std::chrono::seconds(0), now));
+    driver.on_trade(a_trade(++trade_id), now);
+    driver.on_trade(a_trade(++trade_id), now + std::chrono::seconds(25));
+    driver.on_trade(a_trade(++trade_id), now + std::chrono::seconds(50));
+    CHECK(driver.on_tick(now + std::chrono::milliseconds(59'999)).snapshot_requests.empty());
+    CHECK(driver.on_tick(now + std::chrono::seconds(60)).snapshot_requests.size() == 1);
+  }
+  SECTION("a sync starts the count again") {
+    // The rest of the fixture's buffered diffs, then its snapshot (record 3): a book at 110.
+    static_cast<void>(driver.on_diff(diff_at(source, 1), now));
+    static_cast<void>(driver.on_diff(diff_at(source, 2), now));
+    static_cast<void>(driver.on_snapshot(request.id, snapshot_at(source, 3), now));
+    REQUIRE(driver.view(10, now).trustworthy);
+
+    // A later gap, and a resync whose first snapshot request fails: back to a 1 s wait.
+    const Fixture later = fixture("synthetic/gap.jsonl");
+    const SnapshotRequest resync = only_request(driver.on_diff(diff_at(later, 3), now));
+    static_cast<void>(
+        driver.on_snapshot_failed(resync.id, "timed out", false, std::chrono::seconds(0), now));
+    CHECK(driver.on_tick(now + std::chrono::milliseconds(999)).snapshot_requests.empty());
+    CHECK(driver.on_tick(now + std::chrono::seconds(1)).snapshot_requests.size() == 1);
   }
 }
 
@@ -387,6 +483,38 @@ TEST_CASE("driver: a requested resync marks the book untrusted at once",
   CHECK(driver.view(10, at).trustworthy);
 }
 
+TEST_CASE("driver: resyncs asked for in quick succession are done once",
+          "[feed_driver][feedspec]") {
+  // A key held down asks many times a second, and each resync costs a full snapshot. Only
+  // the first request in any ten seconds is acted on.
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = after(std::chrono::seconds(4));
+  const Fixture later = fixture("synthetic/gap.jsonl");
+
+  static_cast<void>(driver.request_resync(at));
+  const SnapshotRequest request = only_request(driver.on_diff(diff_at(later, 3), at));
+  static_cast<void>(driver.on_snapshot(request.id, snapshot_at(later, 5), at));
+  REQUIRE(driver.view(10, at).trustworthy);
+  REQUIRE(driver.view(10, at).desync_total == 1);
+
+  // Asked again 9.999 s later: nothing happens, and the book stays trusted.
+  const Timestamp too_soon = at + std::chrono::milliseconds(9'999);
+  CHECK(driver.request_resync(too_soon).snapshot_requests.empty());
+  FeedView view = driver.view(10, too_soon);
+  CHECK(view.trustworthy);
+  CHECK(view.state == SyncState::Synced);
+  CHECK(view.desync_total == 1);
+
+  // Ten seconds after the first one it is acted on again.
+  const Timestamp later_on = at + std::chrono::seconds(10);
+  static_cast<void>(driver.request_resync(later_on));
+  view = driver.view(10, later_on);
+  CHECK_FALSE(view.trustworthy);
+  CHECK(view.state == SyncState::Resyncing);
+  CHECK(view.desync_total == 2);
+}
+
 TEST_CASE("driver: a stalled stream is reported and the connection is replaced",
           "[feed_driver][feedspec]") {
   SyncedDriver synced;
@@ -413,19 +541,27 @@ TEST_CASE("driver: a stalled stream is reported and the connection is replaced",
   CHECK(driver.view(10, stalled_at).desync_total == 1);
 }
 
-TEST_CASE("driver: any frame shows the stream is alive", "[feed_driver][feedspec]") {
+TEST_CASE("driver: a trade shows the stream is alive, as a diff does", "[feed_driver][feedspec]") {
+  // "No messages for T seconds" counts market-data messages: depth diffs and trades. Pings
+  // are not passed to the driver at all, so a connection that answers pings and has stopped
+  // sending data is a stalled stream, not a live one.
   SyncedDriver synced;
   FeedDriver& driver = synced.driver;
   const Timestamp start = synced.synced_at;
 
-  // A quiet market: no diffs, but the server's pings keep arriving.
-  driver.on_frame(start + std::chrono::seconds(20));
+  // A book that is not changing, on a stream that still reports trades.
+  driver.on_trade(a_trade(1), start + std::chrono::seconds(20));
   CHECK(driver.on_tick(start + std::chrono::seconds(35)).reconnect_reason.empty());
-  driver.on_frame(start + std::chrono::seconds(40));
+  driver.on_trade(a_trade(2), start + std::chrono::seconds(40));
   CHECK(driver.on_tick(start + std::chrono::seconds(60)).reconnect_reason.empty());
 
   CHECK(driver.view(10, start).trustworthy);
   CHECK(driver.view(10, start).desync_total == 0);
+
+  // Thirty seconds after the last of them, with nothing since, the stream has stalled.
+  CHECK(driver.on_tick(start + std::chrono::milliseconds(69'999)).reconnect_reason.empty());
+  CHECK(driver.on_tick(start + std::chrono::seconds(70)).reconnect_reason == "stream stalled");
+  CHECK_FALSE(driver.view(10, start).trustworthy);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -437,7 +573,7 @@ TEST_CASE("driver: a reconcile is requested once per interval while the book is 
   SyncedDriver synced;
   FeedDriver& driver = synced.driver;
   // Keep the stream alive so the stall check stays out of this test.
-  driver.on_frame(synced.reconcile_due());
+  driver.on_trade(a_trade(1), synced.reconcile_due());
 
   CHECK(driver.on_tick(synced.synced_at + std::chrono::milliseconds(9'999))
             .snapshot_requests.empty());
@@ -465,6 +601,7 @@ TEST_CASE("driver: a matching reference is recorded as the match rate", "[feed_d
   CHECK(view.match->compare_levels == 1);
   CHECK(view.match->at == synced.reconcile_due());
   CHECK(view.match->passed);
+  CHECK(view.match->of_current_book);
   CHECK(view.reconciles_compared == 1);
   CHECK(view.trustworthy);
   CHECK(view.desync_total == 0);
@@ -488,6 +625,20 @@ TEST_CASE("driver: a reference that disagrees stops the book being trusted and r
   CHECK(view.match->bid_percent == 0);
   CHECK(view.match->ask_percent == 100);
   CHECK_FALSE(view.match->passed);
+  CHECK(view.match->of_current_book);  // it is the reason this book is not trusted
+
+  // Once the book has been rebuilt, that rate describes a book that no longer exists. It is
+  // still reported, flagged, until the new book has been compared.
+  const Timestamp at = synced.reconcile_due();
+  const Fixture later = fixture("synthetic/gap.jsonl");
+  const SnapshotRequest resync = only_request(driver.on_diff(diff_at(later, 3), at));
+  static_cast<void>(driver.on_snapshot(resync.id, snapshot_at(later, 5), at));
+
+  const FeedView rebuilt = driver.view(10, at);
+  REQUIRE(rebuilt.trustworthy);
+  REQUIRE(rebuilt.match.has_value());
+  CHECK(rebuilt.match->bid_percent == 0);
+  CHECK_FALSE(rebuilt.match->of_current_book);
 }
 
 TEST_CASE("driver: ghost levels found by a passing reconcile are pruned",
@@ -629,14 +780,18 @@ TEST_CASE("driver: the recorded session syncs once and is never distrusted",
   CHECK(view.desync_total == 0);
   CHECK(view.messages_per_second > 0.0);
 
-  // How many references get compared depends on align(), which is the owner's to decide.
-  // Whatever it decides: at least nine were offered, none may be double-counted, and any
-  // that was compared must have matched in full, because the recording has no gaps.
+  // Every reference snapshot in the recording was taken at the update ID the stream had
+  // reached by then (the file shows this: each one's lastUpdateId equals the u of the last
+  // depth diff recorded before it). So each reference that is answered arrives at the
+  // book's own update ID, where
+  // align() has no decision to make, and each one is compared. The recording has no gaps,
+  // so every comparison matches in full.
   CHECK(references_answered >= 9);
-  CHECK(view.reconciles_compared + view.reconciles_misaligned <= references_answered);
-  if (view.match) {
-    CHECK(view.match->bid_percent == 100);
-    CHECK(view.match->ask_percent == 100);
-    CHECK(view.match->passed);
-  }
+  CHECK(view.reconciles_compared == references_answered);
+  CHECK(view.reconciles_misaligned == 0);
+  REQUIRE(view.match.has_value());
+  CHECK(view.match->bid_percent == 100);
+  CHECK(view.match->ask_percent == 100);
+  CHECK(view.match->passed);
+  CHECK(view.match->of_current_book);
 }
