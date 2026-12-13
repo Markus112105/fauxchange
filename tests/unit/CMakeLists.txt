@@ -31,6 +31,7 @@ add_executable(unit_tests
   viewer/test_format.cpp
   viewer/test_ladder.cpp
   viewer/test_render.cpp
+  viewer/test_smoke.cpp
   viewer/test_ui_state.cpp)
 
 target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
