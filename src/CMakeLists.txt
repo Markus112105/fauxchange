@@ -18,3 +18,18 @@ add_library(fauxchange_engine STATIC
 target_link_libraries(fauxchange_engine
   PUBLIC fauxchange_common
   PRIVATE fauxchange_warnings)
+
+# api: the Binance-compatible REST layer (WebSocket streams join it in Phase 3). This is
+# where HTTP and JSON live.
+add_library(fauxchange_api STATIC
+  api/rest/http_server.cpp
+  api/rest/router.cpp)
+target_link_libraries(fauxchange_api
+  PUBLIC fauxchange_common Boost::headers Threads::Threads
+  PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
+
+# The server binary. main.cpp only wires the libraries together.
+add_executable(fauxchange main.cpp)
+target_compile_definitions(fauxchange PRIVATE FAUXCHANGE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(fauxchange
+  PRIVATE fauxchange_warnings fauxchange_api spdlog::spdlog)

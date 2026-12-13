@@ -8,6 +8,10 @@ PointerAlignment: Left
 # Keep the include groups as written: own header, project headers, third party, standard library.
 IncludeBlocks: Preserve
 SortIncludes: CaseSensitive
+# One category, so includes inside a group sort alphabetically (Google's default puts .h first).
+IncludeCategories:
+  - Regex: '.*'
+    Priority: 1
 AllowShortFunctionsOnASingleLine: Inline
 AllowShortIfStatementsOnASingleLine: WithoutElse
 AllowShortLoopsOnASingleLine: false

@@ -13,7 +13,7 @@ endif()
 
 # Config mode finds the BoostConfig.cmake that Boost itself installs (Boost 1.70+). It keeps
 # working on CMake 3.30+, where the old FindBoost module is deprecated.
-find_package(Boost 1.75 CONFIG REQUIRED)
+find_package(Boost 1.83 CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 
 FetchContent_Declare(
