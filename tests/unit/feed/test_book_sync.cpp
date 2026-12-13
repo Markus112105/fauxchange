@@ -228,6 +228,58 @@ TEST_CASE("book sync: a snapshot older than the first buffered diff is refused",
   }
 }
 
+TEST_CASE("book sync: a snapshot that leaves one update unaccounted for is refused",
+          "[book_sync][feedspec]") {
+  const Fixture source = fixture("synthetic/one_update_missing.jsonl");
+  BookSync book;
+  replay(book, source, 0, 0);  // buffered: [801,802]
+
+  // lastUpdateId 799: only update 800 lies between it and the buffered diff. One missing
+  // update is as much of a hole as fifty.
+  CHECK(book.on_snapshot(snapshot_at(source, 1)) == SnapshotOutcome::TooOld);
+  CHECK_FALSE(book.synced());
+  CHECK(book.wants_snapshot());
+
+  CHECK(book.on_snapshot(snapshot_at(source, 2)) == SnapshotOutcome::Synced);  // as of 801
+  CHECK(book.update_id() == 802);
+  CHECK(book.view().bids == Levels{level("70.00", "1.0"), level("69.00", "1.0")});
+  CHECK(book.view().asks == Levels{level("71.00", "1.0")});
+}
+
+TEST_CASE("book sync: a hole among the buffered diffs is not bridged by a snapshot",
+          "[book_sync][feedspec]") {
+  const Fixture source = fixture("synthetic/buffered_gap.jsonl");
+  BookSync book;
+  // Buffered: [601,603], [604,606] and then [609,610]. Updates 607 and 608 never arrived.
+  // What on_diff() answers for the third is not pinned here; there is no book for it to be a
+  // gap in. What matters is what the next snapshot is allowed to do.
+  replay(book, source, 0, 2);
+  REQUIRE_FALSE(book.synced());
+
+  // The snapshot is as of 604, inside the second buffered diff, and on its own it could be
+  // used. But a book built from it stops at 606. Carrying on from [609,610] would give a
+  // book with two updates missing that calls itself synced, which is the one thing book
+  // sync exists to prevent. So the continuity rule holds among buffered diffs as well, and
+  // this snapshot is refused like any other that cannot be joined to the stream.
+  CHECK(book.on_snapshot(snapshot_at(source, 3)) == SnapshotOutcome::TooOld);
+
+  CHECK_FALSE(book.synced());
+  CHECK(book.wants_snapshot());  // a newer snapshot is still needed
+  CHECK_FALSE(book.best_bid().has_value());
+  CHECK_FALSE(book.best_ask().has_value());
+
+  SECTION("a snapshot from after the hole syncs") {
+    CHECK(book.on_diff(diff_at(source, 4)) == DiffOutcome::Buffered);            // [611,612]
+    CHECK(book.on_snapshot(snapshot_at(source, 5)) == SnapshotOutcome::Synced);  // as of 610
+
+    CHECK(book.synced());
+    CHECK(book.update_id() == 612);
+    CHECK(book.view().bids ==
+          Levels{level("60.00", "1.0"), level("59.00", "2.0"), level("58.00", "1.0")});
+    CHECK(book.view().asks == Levels{level("61.00", "1.0")});
+  }
+}
+
 TEST_CASE("book sync: a snapshot newer than every buffered diff becomes the book as it is",
           "[book_sync][feedspec]") {
   const Fixture source = fixture("synthetic/snapshot_ahead.jsonl");
@@ -276,12 +328,30 @@ TEST_CASE("book sync: a gap in update IDs discards the book and asks for a resyn
   // [407,408]: updates 405 and 406 never arrived.
   CHECK(book.on_diff(diff_at(source, 3)) == DiffOutcome::Gap);
 
-  // The driver reports this outcome to the sync state machine as SyncEvent::GapDetected,
-  // which is what moves the visible state to OUT_OF_SYNC (see test_sync_state_machine.cpp).
+  // BookSync has no visible state of its own. The driver reports this outcome to the sync
+  // state machine as SyncEvent::GapDetected, which moves the state to OUT_OF_SYNC (see
+  // test_sync_state_machine.cpp), and follows it at once with ResyncStarted, because the
+  // resync is already under way here. A viewer therefore sees RESYNCING after a gap.
   CHECK_FALSE(book.synced());
   CHECK(book.wants_snapshot());              // the resync is already under way
   CHECK_FALSE(book.best_bid().has_value());  // "discard your local order book"
   CHECK_FALSE(book.best_ask().has_value());
+  CHECK(book.level_count(BookSide::Bid) == 0);
+  CHECK(book.level_count(BookSide::Ask) == 0);
+}
+
+TEST_CASE("book sync: a single missing update is a gap", "[book_sync][feedspec]") {
+  const Fixture source = fixture("synthetic/one_update_missing.jsonl");
+  BookSync book;
+  replay(book, source, 0, 3);
+  REQUIRE(book.synced());
+  REQUIRE(book.update_id() == 805);
+
+  // [807,808]: only update 806 is missing. That is enough.
+  CHECK(book.on_diff(diff_at(source, 4)) == DiffOutcome::Gap);
+
+  CHECK_FALSE(book.synced());
+  CHECK(book.wants_snapshot());
   CHECK(book.level_count(BookSide::Bid) == 0);
   CHECK(book.level_count(BookSide::Ask) == 0);
 }

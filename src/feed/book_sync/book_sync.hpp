@@ -85,8 +85,11 @@ enum class DiffOutcome : std::uint8_t {
 enum class SnapshotOutcome : std::uint8_t {
   /// The snapshot became the book and the buffered diffs were applied on top of it.
   Synced,
-  /// The snapshot ends before the first buffered diff begins, so the events between them
-  /// are missing. Nothing changed. A newer snapshot is needed.
+  /// The snapshot cannot be joined to the buffered diffs without leaving updates out, so no
+  /// book was made and a newer snapshot is needed. Either the snapshot ends before the first
+  /// buffered diff begins, or the buffered diffs themselves have a hole after the snapshot:
+  /// the update rule's "you have missed some events" applies to buffered events as it does
+  /// to live ones.
   TooOld,
 };
 

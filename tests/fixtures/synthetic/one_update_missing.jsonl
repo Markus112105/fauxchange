@@ -1,0 +1,14 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"Exactly one update ID is missing: first between a snapshot and the buffered diff, then between two diffs. The other gap fixtures all miss two or more."}
+
+# 0: one buffered diff, [801,802].
+{"kind":"stream","t":8000000,"data":{"e":"depthUpdate","E":8000,"s":"TESTUSDT","U":801,"u":802,"b":[["70.00","1.0"]],"a":[]}}
+# 1: a snapshot as of 799. Update 800 lies between it and record 0 and was never seen.
+{"kind":"snapshot","t":8050000,"limit":5000,"data":{"lastUpdateId":799,"bids":[["69.00","1.0"]],"asks":[["71.00","1.0"]]}}
+# 2: a snapshot as of 801, inside record 0. The bid at 70.00 is 0.5 here; record 0 then
+#    sets it to 1.0.
+{"kind":"snapshot","t":8150000,"limit":5000,"data":{"lastUpdateId":801,"bids":[["70.00","0.5"],["69.00","1.0"]],"asks":[["71.00","1.0"]]}}
+# 3: [803,805] follows directly.
+{"kind":"stream","t":8200000,"data":{"e":"depthUpdate","E":8200,"s":"TESTUSDT","U":803,"u":805,"b":[],"a":[["71.00","2.0"]]}}
+# 4: [807,808]. Update 806 never arrived: a gap of exactly one.
+{"kind":"stream","t":8300000,"data":{"e":"depthUpdate","E":8300,"s":"TESTUSDT","U":807,"u":808,"b":[["70.00","0.0"]],"a":[]}}
