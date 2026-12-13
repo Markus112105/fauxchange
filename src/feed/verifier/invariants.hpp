@@ -22,7 +22,7 @@ namespace fauxchange::feed {
 enum class InvariantViolation : std::uint8_t {
   /// The best bid is at or above the best ask.
   CrossedBook,
-  /// No frame has arrived from the stream for `stall_after`.
+  /// No market data has arrived from the stream for `stall_after`.
   StalledStream,
   /// One side holds more than `max_levels_per_side` levels.
   TooManyLevels,
@@ -58,7 +58,9 @@ struct BookFacts {
                                                            const InvariantLimits& limits);
 
 /// True when the stream has been silent for `limits.stall_after` or longer. `last_frame_at`
-/// is when the last frame of any kind arrived, and `now` comes from the Clock.
+/// is when the stream last showed it was alive, and `now` comes from the Clock. What counts
+/// as a sign of life is the caller's choice: the driver passes the time of the last depth
+/// diff or trade, and does not count pings.
 [[nodiscard]] bool is_stalled(Timestamp last_frame_at, Timestamp now,
                               const InvariantLimits& limits);
 

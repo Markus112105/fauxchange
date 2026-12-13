@@ -73,6 +73,8 @@ src/replay/              recorder, log format, fill model  (Phase 4; fill model 
 src/faults/              fault injection                   (Phase 5)
 src/main.cpp             wiring only
 src/feed/                reading a real exchange's public market data (Phase V)
+src/feed/feed_driver.*   the glue that calls book sync and the verifier (pure logic)
+src/feed/live_feed.*     the queue, threads and sockets around the driver
 src/feed/ws_client/      TLS WebSocket client: reconnect with backoff, ping/pong
 src/feed/rest_client/    HTTPS GET, for depth snapshots
 src/feed/book_sync/      the local order book           (owner-written; interface only so far)
@@ -86,12 +88,13 @@ tests/fixtures/          recorded and hand-written market data the tests replay
 tests/compat/            Python tests running real client libraries against the server
 tests/conformance/       scripts diffing response shapes against the Spot Testnet (Phase 2)
 bench/                   benchmark harness calling the engine directly, no network
-docs/                    PLAN.md, DESIGN.md, FILL_MODEL.md, COMPATIBILITY.md
+docs/                    PLAN.md, DESIGN.md, DECISIONS.md, FILL_MODEL.md, COMPATIBILITY.md
 config/                  example config files
 ```
 
-Each directory under `src/` builds as one static library, and the link lines are the
-dependency rules:
+The code builds as a handful of static libraries, and the link lines are the dependency
+rules. A library is usually one directory under `src/`; `src/feed` is split in two, the pure
+logic (`fauxchange_feed_core`) and the parts that do I/O (`fauxchange_feed`):
 
 ```
 fauxchange (main.cpp) ──> fauxchange_api ──> fauxchange_common
@@ -220,8 +223,9 @@ exchange <─https│ RestClient  stamp, parse │─ queue ─>│   BookSync  
   cannot hold up the picture. Key presses that concern the feed ("r", "s") are put on the
   same queue as everything else.
 
-The queue is unbounded. Its high-water mark is recorded; a consumer that falls behind shows
-up there, and bounding the queue is a decision for when that has been seen to happen.
+The queue is unbounded. Its high-water mark is recorded (`MessageQueue::high_water_mark()`),
+but nothing reads it yet: it is neither on screen nor logged. Showing it, or bounding the
+queue, is a decision for when a consumer has been seen to fall behind.
 
 ### Who writes what
 
@@ -379,13 +383,29 @@ logged in [DECISIONS.md](DECISIONS.md).
 - **A best bid equal to the best ask counts as crossed.**
 - **The ghost retention rule.** A local level is pruned once a reference snapshot at the
   same update ID, whose price range covers the level, no longer has it. Levels beyond the
-  reference's last price are not judged at all.
+  reference's last price are not judged at all, even when the reference happens to show
+  the whole side: `reconcile()` is not told the snapshot's `limit`, so it cannot know that.
 - **A mismatch at the same update ID fails the reconciliation** (`min_match_percent` 100),
   and a failed reconciliation is a resync. Ghost levels outside the top N are pruned without
   one.
-- **Any frame shows the stream is alive,** including the server's pings. A stall means
-  nothing at all has arrived for `invariants.stall_seconds`.
+- **Only market data shows the stream is alive.** A stall means no depth diff and no trade
+  for `invariants.stall_seconds`. Pings do not count and are not passed to the driver: a
+  connection that answers pings and has stopped sending data is exactly the case the check
+  is for. See open question 5 for what this costs on a quiet symbol.
 - **A stall replaces the connection.** A silent stream cannot be told apart from a dead one.
+- **A hole among the buffered diffs makes the snapshot unusable.** `BookSync::on_snapshot`
+  answers `TooOld` when the buffered diffs after the snapshot are not continuous, the same
+  answer as for a snapshot that ends before the first buffered diff. No separate outcome
+  was added for it.
+- **Requests to the exchange are paced by the driver.** A sync snapshot that fails or cannot
+  be used is retried after 1 s, then 2 s, 4 s and so on up to 60 s, and a sync resets the
+  wait. A resync asked for with `r` is ignored within 10 s of the last one, and a symbol
+  switch within 1 s of the last. A `limit=5000` snapshot costs 250 of the 6000 request
+  weight a minute allows; a fixed one-second retry would spend 15000.
+- **The viewer believes a view only when everything agrees.** A book is drawn as live when
+  the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
+  STOPPED badge in place of its last state. A match rate measured before the book was last
+  rebuilt is shown dimmed and marked "before resync".
 - **A desync event is recorded once per loss of trust.** Trouble while the book is already
   untrusted is not a second one.
 - **Before the first sync, trouble leaves the state at INITIALIZING.** OUT_OF_SYNC and
@@ -413,6 +433,10 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
    every 221 ms at the median) all eleven reference snapshots arrived with a `lastUpdateId`
    equal to the final update ID of the last diff already received. A busy market may look
    nothing like that.
+   A limit of the interface as it stands: `align()` is given the two update IDs and nothing
+   else, and the driver always compares the reference with the book as it is now. The
+   option of keeping recent book states does not fit through that. Choosing it means
+   changing the driver and the interface, not only writing `align()`.
 2. **A diff whose final update ID equals the book's.** The documented text says to ignore an
    event whose `u` is *less than* the book's ID in one place and to discard buffered events
    whose `u` is *less than or equal to* the snapshot's in another. Applying such a diff is
@@ -423,12 +447,23 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
 4. **Strictness after sync.** The rule is often stated as "each diff's first update ID
    must follow the previous diff's last". The documented procedure is looser: it also
    accepts an overlapping diff. The tests follow the documented procedure. If strictness is
-   wanted, the test to change is "a diff that overlaps the book's update ID and runs past it
-   is applied".
-5. **What a stall is.** The exchange documents a ping every 20 seconds, so with the default
-   `invariants.stall_seconds` of 30 a healthy but quiet stream never stalls. That also means a
-   stream that stays connected and stops sending diffs is not caught by this check; only
-   reconciliation would notice, as a snapshot the book never catches up with.
+   wanted, two tests change: "a diff that overlaps the book's update ID and runs past it is
+   applied", and "a diff that arrives early is a gap", which replays that diff on its way.
+   The exchange's own documents disagree here. The site (docs.binance.us, the baseline for
+   this project) has the looser text quoted in `book_sync.hpp`. The copy of the docs on the
+   exchange's GitHub, last updated in 2024, still has the older strict sentence: "each new
+   event's U should be equal to the previous event's u+1". Step 5 of the site's text is
+   also not literally true of real data: in the recorded fixture the snapshot is as of
+   update ...623 and the first diff applied is [...624, ...624], which follows it and does
+   not contain it.
+5. **What a stall is.** The driver counts depth diffs and trades, and not pings (the
+   exchange documents a ping every 20 seconds). So a connected stream that stops sending
+   data is caught. The cost: a symbol with no book change and no trade for
+   `invariants.stall_seconds` (30 by default) is treated as stalled, reconnected and
+   resynced, though nothing was wrong. That is safe and costs a snapshot each time; for a
+   quiet symbol the setting should be raised. Counting pings has the opposite fault: it
+   never fires while the connection is up. `is_stalled()` only compares two times; what
+   counts as a message is decided in `FeedDriver` and is a few lines to change.
 6. **How deep the reference snapshot goes.** The ghost rule can only judge prices the
    reference covers. `reconcile.snapshot_limit` is 1000 (request weight 50); 5000 would
    cover far more of the book at weight 250 per check. Whether the exchange ever leaves a
@@ -436,10 +471,22 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
 7. **A snapshot arriving for a book that is already synced,** or with nothing buffered. The
    driver never does this (it calls `reset()` first), so `BookSync::on_snapshot` is
    unspecified there.
-8. **A gap inside the buffered diffs** when the snapshot arrives. `SnapshotOutcome` has no
-   value for it.
+8. **A gap inside the buffered diffs.** The snapshot's answer is specified (`TooOld`, see
+   the decisions above). What `on_diff()` should answer for the diff that leaves the hole,
+   while there is still no book, is not: the tests do not look at it, so the hole may be
+   noticed when the diff arrives or when the snapshot does.
 9. **Whether DEMO mode outlives the placeholder.** Once `BookSync` exists the replay could
    run through it, which would make the demo an honest offline mode. Or it can go.
+10. **Policy that sits in the driver and not in the verifier.** `FeedDriver` was written by
+    the agent and makes these choices, each of which the owner may want inside the verifier
+    instead: ghost levels are erased only after a reconciliation that passed; trouble while
+    the book is already untrusted is not a second desync; a reference that never lines up
+    with the book is counted as misaligned when the next one is due (the driver builds that
+    report itself); and what counts as a message for the stall check. Moving any of them
+    means widening the verifier's interface.
+11. **Loose ends in the specification.** `InvariantViolation::StalledStream` is returned by
+    no function (the driver calls `is_stalled()` directly), and a few cells of the state
+    machine's transition table are left blank by the tests (the header shows which).
 
 ## Open decisions
 

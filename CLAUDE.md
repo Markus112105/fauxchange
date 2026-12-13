@@ -147,8 +147,9 @@ Binaries land in `build/bin/`.
 - Unit tests never reach a real exchange either. Feed tests use a loopback TLS server and
   the files in `tests/fixtures`. Only `viewer` in live mode and `tools/capture` connect out,
   and only when someone runs them.
-- Do not put a match rate or any other measured result in the README or docs until the
-  owner has measured it.
+- Do not put a match rate, or any other result of running the feed or the engine, in the
+  README or docs until the owner has measured it. A fact that can be read straight from a
+  committed fixture file may be stated if it is labeled as that.
 - The project is "Binance-compatible". Do not use the name or logo of Binance or any other
   exchange in the project name or branding, and do not imply affiliation.
 - No real credentials anywhere. Config files hold made-up keys.

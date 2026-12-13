@@ -39,7 +39,7 @@
   },
 
   "invariants": {
-    "stall_seconds": 30,            // no frame for this long means the stream has stalled
+    "stall_seconds": 30,            // no depth diff or trade for this long: the stream has stalled
     "max_levels_per_side": 20000    // more than this means the book is growing without bound
   },
 

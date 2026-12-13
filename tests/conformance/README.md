@@ -14,10 +14,12 @@ They are run by hand, never as part of the normal test suite or CI.
 
 - The Testnet (`https://testnet.binance.vision`) returned **HTTP 451, "Service unavailable
   from a restricted location"** from the machine this project was started on (2026-12-13).
-  Check that it is reachable from where the scripts will run.
-- For public endpoints there is an alternative that was reachable from the same machine:
-  the market-data-only host `https://data-api.binance.vision`. It serves the live exchange's
-  public data, so it can confirm response shapes for ping, time, exchangeInfo, depth, trades
-  and bookTicker. It cannot help with signed endpoints.
+  If it does not serve the place the scripts would run from, the scripts are not run from
+  there. This project does not use or document ways around a regional block; how the
+  signed-endpoint check gets done in that case is the owner's decision.
+- The market-data-only host `https://data-api.binance.vision` answered public requests from
+  the same machine (ping, time, and the public market-data endpoints). It serves the live
+  exchange's public data and cannot help with signed endpoints. Whether to rely on it from
+  a location the main API declines is the owner's call.
 - Signed endpoints need Testnet API keys. Read them from environment variables and never
   commit them.

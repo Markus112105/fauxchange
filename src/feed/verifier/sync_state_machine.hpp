@@ -6,7 +6,7 @@
 // NotImplemented. The behavior is specified by tests/unit/feed/test_sync_state_machine.cpp.
 //
 // The machine is pure: events in, state out. It does no I/O and reads no clock. The driver
-// (src/feed/live_feed.cpp) turns what happens into events and feeds them in; readers such as
+// (src/feed/feed_driver.cpp) turns what happens into events and feeds them in; readers such as
 // the viewer only ever call state() or trustworthy().
 //
 // Transitions the tests specify (blank cells are not specified):

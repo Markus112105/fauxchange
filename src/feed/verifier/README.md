@@ -6,7 +6,7 @@ do not fill them in.
 
 The verifier answers the question a synced book cannot answer about itself: is it still
 right? It is four small, independent pieces of pure logic. None of them does I/O or reads a
-clock; the driver in `src/feed/live_feed.cpp` calls them and acts on what they return.
+clock; the driver in `src/feed/feed_driver.cpp` calls them and acts on what they return.
 
 | File | What it decides | Specification |
 | --- | --- | --- |
@@ -40,3 +40,13 @@ exchange. Each is explained where it is declared, and changing one means changin
 `align()` in `reconcile.hpp` decides how a reference snapshot is lined up with the local
 book when their update IDs differ. Only the equal-IDs case is specified. See
 `docs/DESIGN.md`, "Open questions for the feed".
+
+## What the driver decides today
+
+`src/feed/feed_driver.cpp` is not owner-written, and it holds some policy that could be
+argued to belong here: ghost levels are erased only after a reconciliation that passed; one
+desync is recorded per loss of trust; a reference that never lines up is counted as
+misaligned when the next one is due; and the stall check counts depth diffs and trades but
+not pings. `align()` is given two update IDs and nothing else, so a policy that needs past
+book states does not fit the interface as it is. Open questions 1, 5 and 10 in
+`docs/DESIGN.md` cover these. Say the word and the interface changes.
