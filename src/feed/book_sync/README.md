@@ -1,0 +1,46 @@
+# src/feed/book_sync
+
+**Owner-written.** `book_sync.cpp` holds placeholders that throw `NotImplemented`. The
+project owner implements them in Phase V (see `CLAUDE.md` and `docs/PLAN.md`). Coding agents
+do not fill them in.
+
+`BookSync` keeps a local copy of one symbol's order book in step with the exchange, from a
+REST depth snapshot plus the WebSocket depth diff stream. It follows the exchange's
+documented "Managing a Local Order Book" procedure, which is quoted in full at the top of
+`book_sync.hpp`.
+
+It is pure logic. It links `fauxchange_common` only, does no I/O, and reads no clock. The
+driver in `src/feed/live_feed.cpp` owns the connections and feeds it diffs and snapshots on
+one thread.
+
+## Specification
+
+`tests/unit/feed/test_book_sync.cpp`, replaying the files in `tests/fixtures`.
+
+```sh
+ctest --test-dir build -L feedspec          # all of it, fails until implemented
+./build/bin/unit_tests "[book_sync]"        # this directory only
+```
+
+A suggested order, each step making a few more tests pass:
+
+1. The accessors on an empty book, then buffering (`on_diff` before any snapshot,
+   `wants_snapshot`).
+2. `on_snapshot`: the snapshot becomes the book, buffered diffs that end at or before it are
+   dropped, the rest are applied. Zero quantity removes a level; anything else replaces it.
+3. `view`, `best_bid`, `best_ask`, `level_count`.
+4. `SnapshotOutcome::TooOld` and `DiffOutcome::Stale`.
+5. `DiffOutcome::Gap`: discard the book, keep the diff that revealed the gap as the first
+   buffered event, and resync from the next snapshot.
+6. `reset` and `erase_level`.
+7. The recorded session, which replays 349 real diffs and compares the book against eleven
+   snapshots the exchange served along the way.
+
+## Left open on purpose
+
+Two details the documented procedure is not consistent about, described in
+`docs/DESIGN.md` under "Open questions for the feed". The tests accept either reading:
+
+- a diff whose final update ID equals the book's update ID;
+- a snapshot whose `lastUpdateId` is exactly one less than the first buffered diff's first
+  update ID.
