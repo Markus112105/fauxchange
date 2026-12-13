@@ -1,0 +1,27 @@
+# Build trees
+/build/
+/build-*/
+/cmake-build-*/
+/compile_commands.json
+CMakeUserPresets.json
+
+# Python (tests/compat, tests/conformance)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local configs holding anything other than the example values
+/config/*.local.json
+/config/*.local.jsonc
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+.cache/
+*.swp
+*~
+
+# Local agent settings
+.claude/settings.local.json
