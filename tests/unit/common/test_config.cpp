@@ -1,6 +1,6 @@
 #include "common/config.hpp"
 
-#include "support/printers.hpp"
+#include "support/printers.hpp"  // IWYU pragma: keep
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>

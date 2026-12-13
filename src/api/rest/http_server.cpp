@@ -50,7 +50,8 @@ asio::awaitable<void> serve_connection(beast::tcp_stream stream, const Router& r
     if (ec || !keep_alive) break;
   }
 
-  stream.socket().shutdown(tcp::socket::shutdown_send, ec);
+  // Best effort: the peer may already be gone, and there is nothing to do about it if so.
+  static_cast<void>(stream.socket().shutdown(tcp::socket::shutdown_send, ec));
 }
 
 }  // namespace
@@ -59,26 +60,21 @@ HttpServer::HttpServer(asio::io_context& io, const std::string& host, std::uint1
                        const Router& router)
     : acceptor_(io), router_(router) {
   boost::system::error_code ec;
-
   const asio::ip::address address = asio::ip::make_address(host, ec);
   if (ec) {
     throw std::runtime_error("cannot listen on \"" + host + "\": not an IP address");
   }
-  const tcp::endpoint endpoint{address, port};
 
-  const auto fail = [&](const char* step) {
-    return std::runtime_error("cannot listen on " + host + ":" + std::to_string(port) + ": " +
-                              step + ": " + ec.message());
-  };
-
-  acceptor_.open(endpoint.protocol(), ec);
-  if (ec) throw fail("open");
-  acceptor_.set_option(asio::socket_base::reuse_address(true), ec);
-  if (ec) throw fail("set SO_REUSEADDR");
-  acceptor_.bind(endpoint, ec);
-  if (ec) throw fail("bind");
-  acceptor_.listen(asio::socket_base::max_listen_connections, ec);
-  if (ec) throw fail("listen");
+  try {
+    const tcp::endpoint endpoint{address, port};
+    acceptor_.open(endpoint.protocol());
+    acceptor_.set_option(asio::socket_base::reuse_address(true));
+    acceptor_.bind(endpoint);
+    acceptor_.listen(asio::socket_base::max_listen_connections);
+  } catch (const boost::system::system_error& error) {
+    throw std::runtime_error("cannot listen on " + host + ":" + std::to_string(port) + ": " +
+                             error.what());
+  }
 }
 
 std::uint16_t HttpServer::port() const {

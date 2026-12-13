@@ -53,3 +53,7 @@ if(FAUXCHANGE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests/unit)
 endif()
+
+if(FAUXCHANGE_BUILD_BENCH)
+  add_subdirectory(bench)
+endif()

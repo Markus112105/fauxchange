@@ -1,6 +1,6 @@
 #include "common/fixed_point.hpp"
 
-#include "support/printers.hpp"
+#include "support/printers.hpp"  // IWYU pragma: keep
 
 #include <catch2/catch_test_macros.hpp>
 
