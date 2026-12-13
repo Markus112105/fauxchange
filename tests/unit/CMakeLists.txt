@@ -12,8 +12,10 @@ add_executable(unit_tests
   engine/test_resting_orders.cpp
   engine/test_time_in_force.cpp
   feed/support/tls_test_server.cpp
-  # The book-sync and verifier specification. These fail until Phase V is implemented.
+  # The book-sync and verifier specification, and the tests of the driver that runs on top
+  # of them. These fail until Phase V is implemented.
   feed/test_book_sync.cpp
+  feed/test_feed_driver.cpp
   feed/test_invariants.cpp
   feed/test_reconcile.cpp
   feed/test_sync_state_machine.cpp
@@ -27,8 +29,11 @@ add_executable(unit_tests
   feed/test_ws_client.cpp)
 
 target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-# Lets tests open files from the repository, such as the example config.
-target_compile_definitions(unit_tests PRIVATE FAUXCHANGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_compile_definitions(unit_tests PRIVATE
+  # Lets tests open files from the repository, such as the example config.
+  FAUXCHANGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+  # Makes a failed assertion on a std::optional print the value inside it.
+  CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER)
 target_link_libraries(unit_tests
   PRIVATE
     fauxchange_warnings
@@ -42,8 +47,8 @@ target_link_libraries(unit_tests
 # Register every TEST_CASE with CTest, split by label:
 #   ctest -LE "engine|feedspec"   everything that must pass today
 #   ctest -L engine               the engine specification, which fails until Phase 1
-#   ctest -L feedspec             the book-sync and verifier specification, which fails
-#                                 until Phase V
+#   ctest -L feedspec             the book-sync and verifier specification and the driver
+#                                 tests, which fail until Phase V
 include(Catch)
 catch_discover_tests(unit_tests TEST_SPEC "~[engine]~[feedspec]" PROPERTIES LABELS "unit")
 catch_discover_tests(unit_tests TEST_SPEC "[engine]" PROPERTIES LABELS "engine")

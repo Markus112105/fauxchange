@@ -286,6 +286,30 @@ TEST_CASE("ws client: switch_target moves to another stream without counting a r
   CHECK(frames[0].connection_id != frames[1].connection_id);
 }
 
+TEST_CASE("ws client: reconnect drops the connection and counts a reconnect", "[ws_client]") {
+  TlsTestServer server([](TlsTestServer::WsStream& stream, const std::string&,
+                          std::size_t connection) -> asio::awaitable<void> {
+    co_await stream.async_write(asio::buffer("connection " + std::to_string(connection)),
+                                asio::use_awaitable);
+    co_await hold_open(stream);
+  });
+  RecordingClient recorder(server.port(), server.ca_file());
+
+  recorder.client().start("/ws/btcusdt@depth");
+  REQUIRE(wait_until([&] { return recorder.has_text("connection 1"); }));
+
+  recorder.client().reconnect("stream stalled");
+  REQUIRE(wait_until([&] { return recorder.has_text("connection 2"); }));
+
+  const auto events = recorder.events();
+  REQUIRE(events.size() == 3);
+  CHECK(events[0].kind == WsEventKind::Connected);
+  CHECK(events[1].kind == WsEventKind::Disconnected);
+  CHECK(events[1].detail == "stream stalled");  // the caller's reason, not a socket error
+  CHECK(events[2].kind == WsEventKind::Connected);
+  CHECK(recorder.client().reconnects() == 1);
+}
+
 TEST_CASE("ws client: stop closes the connection and reports nothing further", "[ws_client]") {
   std::atomic<bool> server_saw_close{false};
   TlsTestServer server([&](TlsTestServer::WsStream& stream, const std::string&,

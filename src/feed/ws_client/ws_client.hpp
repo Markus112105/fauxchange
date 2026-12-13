@@ -8,9 +8,9 @@
 // were received.
 //
 // Threading: the client does all its work on the io_context it is given, and every handler
-// runs on the thread that runs that io_context. start(), switch_target() and stop() may be
-// called from any thread. Handlers must be quick and must not touch the book; they are
-// expected to parse and enqueue (see docs/DESIGN.md, "Feed").
+// runs on the thread that runs that io_context. start(), switch_target(), reconnect() and
+// stop() may be called from any thread. Handlers must be quick and must not touch the book; they
+// are expected to parse and enqueue (see docs/DESIGN.md, "Feed").
 
 #include "common/clock.hpp"
 #include "feed/rate_meter.hpp"
@@ -86,6 +86,12 @@ class WsClient {
   /// Drops the current connection and connects to a different target right away, without
   /// backoff and without counting a reconnect.
   void switch_target(std::string target);
+
+  /// Drops the current connection as if it had failed: Disconnected is reported with
+  /// `reason`, the reconnect is counted, and the usual backoff applies. Does nothing when
+  /// there is no connection or attempt under way. For a caller that has decided, by its own
+  /// means, that the connection is no good.
+  void reconnect(std::string reason);
 
   /// Closes the connection and stops reconnecting. No handler is started after this returns,
   /// though one that is already running on the io_context thread finishes. Stop or join that
