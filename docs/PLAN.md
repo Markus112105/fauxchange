@@ -1,0 +1,228 @@
+# Roadmap
+
+This is the project plan. Each phase lists its work items and a "done when" line that says
+how to tell the phase is finished. Tick a box only after the thing has been built and
+checked, and record anything that turned out differently under the phase's **Findings**.
+
+Design rules are in [DESIGN.md](DESIGN.md). API coverage is in
+[COMPATIBILITY.md](COMPATIBILITY.md).
+
+**Who writes what.** The matching logic in `src/engine` (Phase 1) and the fill logic in
+`src/replay` (Phase 4) are written by the project owner. Everything else is open to
+contributors and coding agents.
+
+## Non-goals
+
+- No real funds, wallets, custody, blockchain, or KYC.
+- No frontend beyond a CLI.
+- Spot only. No margin, futures, or `/sapi` endpoints.
+- The server never connects to the live exchange at runtime. The recorder is a separate
+  tool that is run on purpose.
+- Not affiliated with Binance. The project describes itself as "Binance-compatible" and
+  never uses Binance's name or logo in its own name or branding.
+
+---
+
+## Phase 0 — Setup
+
+Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoints.
+
+- [x] Repository skeleton: MIT license, `.gitignore`, `.clang-format`, `.editorconfig`
+- [x] CMake build with targets `fauxchange`, `unit_tests`, `bench`; warnings on; sanitizer
+      option (`FAUXCHANGE_SANITIZE`)
+- [x] `src/common`: fixed-point `Price` and `Quantity` with decimal-string conversion;
+      `Clock` interface with `SystemClock` and `VirtualClock`; config loader
+- [x] `src/engine`: `Order`, `Trade`, `Side`, `OrderType`, `TimeInForce`, event types, and
+      the `OrderBook` interface. Method bodies throw `NotImplemented`.
+- [x] `tests/unit/engine`: the engine specification as Catch2 tests. They compile and fail
+      with a TODO message.
+- [x] HTTP server with `GET /api/v3/ping` and `GET /api/v3/time`, unit tests for each, and
+      compat tests using ccxt and python-binance
+- [x] `bench/` harness skeleton that reports the engine as unimplemented
+- [x] `docs/`: this file, DESIGN.md, FILL_MODEL.md, COMPATIBILITY.md
+- [x] README skeleton and `CLAUDE.md`
+- [x] Example config in `config/`
+- [x] GitHub Actions workflow for Linux and macOS
+- [ ] CI has run and is green on both platforms. The workflow is written but has never run:
+      nothing has been pushed yet. The Linux build is untested until it does.
+
+**Done when:** CI is green for the build, ping/time tests pass, engine tests compile and
+fail with clear TODO messages.
+
+**Findings**
+
+- Docs baseline for every API fact checked in this phase: `binance/binance-spot-api-docs`
+  at commit `bbc11e7` (2026-12-11).
+- The Spot Testnet answers HTTP 451 ("restricted location") from the development machine.
+  This affects the conformance scripts in Phase 2; see there.
+
+---
+
+## Phase 1 — Matching engine (owner implements)
+
+- [ ] Order types: LIMIT, MARKET. Time in force: GTC, IOC, FOK.
+- [ ] Operations: add, cancel, query order, best bid/ask, depth snapshot.
+- [ ] Price-time priority; partial fills; self-trade handling (document the choice).
+- [ ] Balances: fake per-account balances with locking of funds for open orders, released
+      on cancel, settled on fill.
+- [ ] Symbol filters: tick size, step size, min notional.
+- [ ] Event output: order accepted/rejected, trade, order canceled.
+- [ ] Benchmarks: orders/sec and p50/p99 latency per operation, reported as the median of
+      at least 5 runs, with hardware and build flags recorded.
+- [ ] Make the engine tests a required CI step: remove `continue-on-error` from the "Engine
+      specification" step in `.github/workflows/ci.yml`.
+
+**Done when:** all engine unit tests pass, the determinism test passes, and the benchmark
+table is in the README.
+
+**Starting point.** The interface, the contract, and the tests exist; see
+`src/engine/order_book.hpp` and `tests/unit/engine/`. Suggested order of implementation:
+
+1. `test_resting_orders.cpp` — orders that do not cross, best bid/ask, depth. No matching.
+2. `test_matching.cpp` — trade price, time priority, price priority, partial fills.
+3. `test_market_orders.cpp` — walking levels, running out of liquidity.
+4. `test_time_in_force.cpp` — IOC, then FOK.
+5. `test_cancel.cpp` — resting, partially filled, unknown.
+6. `test_determinism.cpp` — `state_hash()` and replaying command streams.
+
+Run one file's worth at a time with a tag, for example `./build/bin/unit_tests "[book]"`.
+The tags are `[book]`, `[matching]`, `[market]`, `[tif]`, `[cancel]`, `[determinism]`.
+
+**Not covered by the Phase 0 tests** (decide, then add tests): self-trade handling, order
+validation and the `RejectReason` values, symbol filters, balances, query order, and whether
+balances are part of `OrderBook::state_hash()` or hashed by a separate component. The open
+design decisions are listed in [DESIGN.md](DESIGN.md#open-decisions).
+
+---
+
+## Phase 2 — REST API
+
+- [ ] Public: `GET /api/v3/ping`, `/api/v3/time`, `/api/v3/exchangeInfo`, `/api/v3/depth`,
+      `/api/v3/trades`, `/api/v3/ticker/bookTicker`. (ping and time are done.)
+- [ ] Signed: `POST /api/v3/order`, `DELETE /api/v3/order`, `GET /api/v3/order`,
+      `GET /api/v3/openOrders`, `GET /api/v3/account`.
+- [ ] Auth: `X-MBX-APIKEY` header; HMAC-SHA256 signature over the query string and body
+      using the account's secret; `timestamp` and `recvWindow` checks. API keys and secrets
+      for fake accounts come from the config file.
+- [ ] Errors: Binance-style JSON body `{"code": <negative int>, "msg": "..."}` with matching
+      HTTP status codes. Keep the table in COMPATIBILITY.md.
+- [ ] Rate-limit headers present (real limiting arrives with Phase 5).
+- [ ] `tests/conformance`: scripts that send the same request to the Spot Testnet and to
+      fauxchange and diff the response shapes.
+
+**Done when:** unmodified ccxt and python-binance scripts can place, query, and cancel an
+order against localhost, and conformance diffs for these endpoints are clean or have
+documented exceptions.
+
+**Findings (from the Phase 0 docs check; act on them here)**
+
+- Signing changed on 2026-01-15: the payload must be percent-encoded *before* the signature
+  is computed, and requests that do not follow that order get `-1022 INVALID_SIGNATURE`.
+  Implement signature checking from the current "Request Security" section, not from older
+  examples.
+- HMAC signatures are not case-sensitive. `recvWindow` defaults to 5000 ms, has a maximum
+  of 60000 ms, and accepts up to three decimals. `timestamp` may be in milliseconds or
+  microseconds.
+- `GET /api/v3/depth`: default limit 100, maximum 7500 (raised on 2026-11-24).
+- Real responses to ping and time carry `x-mbx-used-weight` and `x-mbx-used-weight-1m`
+  headers. fauxchange does not send them yet.
+- OpenSSL is not linked yet because nothing uses it. OpenSSL 4 is what Homebrew installs
+  today; use the `EVP_MAC` API, which exists in both OpenSSL 3 and 4.
+- The Spot Testnet is unreachable from the development machine (HTTP 451). The conformance
+  scripts need another network location for signed endpoints. Public endpoints can be
+  diffed against the market-data-only host `https://data-api.binance.vision`, which is
+  reachable.
+
+---
+
+## Phase 3 — WebSocket streams
+
+- [ ] Market streams: `<symbol>@depth` (diffs with first/last update IDs), `<symbol>@trade`,
+      `<symbol>@bookTicker`. Combined-stream endpoint too.
+- [ ] Depth diffs must let a client follow Binance's documented "manage a local order book"
+      procedure against us (the snapshot's `lastUpdateId` lines up with the diff update IDs).
+- [ ] User data: execution reports and balance updates. Binance has been changing how user
+      data streams are delivered (listenKey vs. WebSocket API subscription). Check the
+      current docs and support what current client libraries actually use; record the
+      decision in COMPATIBILITY.md.
+- [ ] Ping/pong and connection lifetime behavior.
+
+**Done when:** a client library maintains a correct local book from our streams for 10+
+minutes and receives execution reports for its orders.
+
+**Findings (from the Phase 0 docs check)**
+
+- The listenKey mechanism is gone for Spot. `POST`, `PUT` and `DELETE
+  /api/v3/userDataStream` and the WebSocket API methods `userDataStream.start`, `.ping` and
+  `.stop` stopped working on 2026-02-20.
+- User data is now delivered only over the WebSocket API (`/ws-api/v3`), so this phase
+  needs a small WebSocket API endpoint in addition to the stream server. Two subscribe
+  methods exist: `userDataStream.subscribe` needs a session authenticated with an Ed25519
+  key (`session.logon`); `userDataStream.subscribe.signature` works in any session with a
+  signed request, including HMAC keys. fauxchange accounts use HMAC secrets, and both
+  ccxt 4.5.97 and python-binance 1.0.38 contain `userDataStream.subscribe.signature`, so
+  that is the likely target. Confirm against the libraries when this phase starts.
+- Events on that connection are wrapped: `{"subscriptionId": 0, "event": {...}}`.
+- Stream server behavior to match: raw streams at `/ws/<streamName>`, combined streams at
+  `/stream?streams=<a>/<b>`, combined events wrapped as `{"stream": ..., "data": ...}`,
+  lower-case symbols, a server ping every 20 seconds with disconnect after a minute without
+  a pong, 24-hour connection lifetime, 5 incoming messages per second, 1024 streams per
+  connection.
+
+---
+
+## Phase 4 — Record and replay
+
+- [ ] Recorder (separate binary): connects to real Binance public streams for chosen
+      symbols, writes depth snapshot + depth diffs + trades to an append-only log with
+      receive timestamps and sequence numbers. Validates update-ID continuity and flags gaps.
+- [ ] Log format: documented, versioned, compact binary with a human-readable dump tool.
+- [ ] Replay: virtual clock drives the log at 1x, Nx, or as-fast-as-possible. Market streams
+      are re-emitted to clients from the log.
+- [ ] Fill model (owner implements, documented in FILL_MODEL.md): marketable user orders
+      walk the replayed book; resting user orders fill when recorded trades cross their
+      price. User orders do not alter recorded history. Document the limits honestly (no
+      market impact, queue position is approximated).
+- [ ] Data source check: confirm whether Binance's public data downloads include spot depth
+      diffs. If not, the recorder is the only source and the README must say so. Ship one
+      small sample log for the quickstart.
+
+**Done when:** the same log + the same user orders produce the same final state hash on
+every run, on both Linux and macOS.
+
+**Findings (from the Phase 0 docs check)**
+
+- Data source check, answered: the public downloads at `data.binance.vision` offer klines,
+  trades and aggTrades for spot. They do not include depth diffs or order book snapshots.
+  The recorder is the only source of replayable depth data. The README must say so when
+  replay ships.
+- The public streams may also be blocked from some locations, as the Testnet is. Check that
+  the recorder can reach `wss://stream.binance.com` or `wss://data-stream.binance.vision`
+  from wherever it will run before designing around it.
+
+---
+
+## Phase 5 — Fault injection
+
+- [ ] Config-driven and controllable at runtime through a local admin endpoint (clearly
+      separate from the Binance-compatible API).
+- [ ] Faults: added latency (fixed or distribution) on REST and WS; dropped WS messages;
+      forced disconnects; depth sequence gaps; HTTP 429 and 418 with `Retry-After`; delayed
+      or duplicated execution reports; rejected orders.
+- [ ] Seeded randomness so a failing scenario can be reproduced exactly.
+
+**Done when:** a scenario file can reproducibly break a naive bot's reconnect or book-sync
+logic, with an example in the docs.
+
+---
+
+## Phase 6 — Launch
+
+- [ ] README: one-sentence pitch, demo GIF, 60-second quickstart, benchmark table,
+      compatibility matrix (which endpoints/streams work, tested against which client
+      library versions), honest limitations, roadmap.
+- [ ] Docker image and a one-command run.
+- [ ] Tagged v0.1.0 release, CONTRIBUTING.md, issue templates.
+
+**Done when:** a stranger can go from clone to a bot trading against a replayed day in
+under five minutes.
