@@ -1,0 +1,5 @@
+# Client libraries the compatibility tests run against the local server.
+# Versions are pinned exactly: these are the versions docs/COMPATIBILITY.md says were tested.
+pytest==9.2.0
+ccxt==4.5.97
+python-binance==1.0.38
