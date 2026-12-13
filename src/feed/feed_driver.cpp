@@ -1,0 +1,316 @@
+#include "feed/feed_driver.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace fauxchange::feed {
+
+namespace {
+
+DesyncCause cause_of(InvariantViolation violation) {
+  switch (violation) {
+    case InvariantViolation::CrossedBook:
+      return DesyncCause::CrossedBook;
+    case InvariantViolation::StalledStream:
+      return DesyncCause::StalledStream;
+    case InvariantViolation::TooManyLevels:
+      return DesyncCause::TooManyLevels;
+  }
+  return DesyncCause::CrossedBook;
+}
+
+}  // namespace
+
+FeedDriver::FeedDriver(const FeedConfig& config, std::string symbol)
+    : config_(config),
+      symbol_(std::move(symbol)),
+      reconcile_options_{config.reconcile.compare_levels, config.reconcile.min_match_percent},
+      invariant_limits_{config.invariants.stall_after, config.invariants.max_levels_per_side},
+      history_(kHistoryCapacity) {}
+
+// Tells the state machine that something went wrong, and records a desync event if that is
+// what ended a trusted book. Trouble while the book was already untrusted is not a second
+// desync.
+void FeedDriver::lose_trust(SyncEvent event, DesyncCause cause, Timestamp at) {
+  const bool was_trusted = machine_.trustworthy();
+  machine_.on(event);
+  if (was_trusted) history_.record_desync(cause, at);
+  notice_ = std::string(to_string(cause));
+}
+
+void FeedDriver::forget_requests() {
+  sync_request_.reset();
+  reference_request_.reset();
+  waiting_reference_.reset();
+}
+
+// Throws the book away and begins the documented procedure again from step 2.
+void FeedDriver::start_over(Timestamp at) {
+  book_.reset();
+  forget_requests();
+  next_sync_request_at_ = at;
+  machine_.on(SyncEvent::ResyncStarted);
+}
+
+void FeedDriver::remember_book() {
+  shown_book_ = book_.view(kDisplayLevels);
+}
+
+void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
+  if (!connected_ || sync_request_.has_value()) return;
+  if (at < next_sync_request_at_ || at < rest_blocked_until_) return;
+  if (!book_.wants_snapshot()) return;
+  sync_request_ = next_request_id_++;
+  actions.snapshot_requests.push_back(
+      SnapshotRequest{*sync_request_, SnapshotPurpose::Sync, config_.sync_snapshot_limit});
+}
+
+void FeedDriver::check_invariants(Timestamp at) {
+  BookFacts facts;
+  if (const auto bid = book_.best_bid()) facts.best_bid = bid->price;
+  if (const auto ask = book_.best_ask()) facts.best_ask = ask->price;
+  facts.bid_levels = book_.level_count(BookSide::Bid);
+  facts.ask_levels = book_.level_count(BookSide::Ask);
+
+  const auto violation = check_book(facts, invariant_limits_);
+  if (!violation) return;
+  lose_trust(SyncEvent::VerificationFailed, cause_of(*violation), at);
+  start_over(at);
+}
+
+void FeedDriver::count_misaligned(std::uint64_t reference_update_id, Timestamp at) {
+  ReconcileReport report;
+  report.status = ReconcileStatus::Misaligned;
+  report.local_update_id = book_.update_id();
+  report.reference_update_id = reference_update_id;
+  history_.record_reconcile(report, at);
+}
+
+void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at) {
+  switch (align(book_.update_id(), reference.last_update_id)) {
+    case AlignmentDecision::CompareNow:
+      waiting_reference_.reset();
+      compare(reference, at);
+      return;
+    case AlignmentDecision::Wait:
+      if (!waiting_reference_) waiting_reference_ = reference;
+      return;
+    case AlignmentDecision::Discard:
+      waiting_reference_.reset();
+      count_misaligned(reference.last_update_id, at);
+      return;
+  }
+}
+
+void FeedDriver::compare(const DepthSnapshot& reference, Timestamp at) {
+  const ReconcileReport report = reconcile(book_.view(), reference, reconcile_options_);
+  history_.record_reconcile(report, at);
+  if (report.status != ReconcileStatus::Compared) return;
+
+  if (!report.passed) {
+    lose_trust(SyncEvent::VerificationFailed, DesyncCause::ReconcileFailed, at);
+    start_over(at);
+    return;
+  }
+  // The retention rule: a level the exchange no longer reports is dropped here.
+  for (const GhostLevel& ghost : report.ghosts) {
+    static_cast<void>(book_.erase_level(ghost.side, ghost.price));
+  }
+  if (!report.ghosts.empty()) remember_book();
+}
+
+DriverActions FeedDriver::on_connected(Timestamp at) {
+  connected_ = true;
+  last_frame_at_ = at;
+  stall_reported_ = false;
+  notice_.clear();
+  // A book lost to a dropped connection can be rebuilt now that there is a stream again.
+  if (machine_.state() == SyncState::OutOfSync) start_over(at);
+  return {};
+}
+
+DriverActions FeedDriver::on_disconnected(Timestamp at, std::string_view reason) {
+  connected_ = false;
+  lose_trust(SyncEvent::ConnectionLost, DesyncCause::ConnectionLost, at);
+  if (!reason.empty()) notice_ = "no connection: " + std::string(reason);
+  // Diffs buffered before the break cannot be joined to what comes after it.
+  book_.reset();
+  forget_requests();
+  return {};
+}
+
+DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) {
+  DriverActions actions;
+  last_frame_at_ = received_at;
+  stall_reported_ = false;
+  rate_.record(received_at);
+  if (diff.symbol != symbol_) return actions;  // left over from before a symbol switch
+
+  switch (book_.on_diff(diff)) {
+    case DiffOutcome::Buffered:
+    case DiffOutcome::Stale:
+      break;
+    case DiffOutcome::Applied:
+      remember_book();
+      check_invariants(received_at);
+      if (waiting_reference_ && book_.synced()) {
+        const DepthSnapshot reference = *waiting_reference_;
+        consider_reference(reference, received_at);
+      }
+      break;
+    case DiffOutcome::Gap:
+      // BookSync has already discarded the book and kept this diff as the first buffered
+      // event of the resync, so the book must not be reset here.
+      lose_trust(SyncEvent::GapDetected, DesyncCause::Gap, received_at);
+      forget_requests();
+      next_sync_request_at_ = received_at;
+      machine_.on(SyncEvent::ResyncStarted);
+      break;
+  }
+  maybe_request_sync(received_at, actions);
+  return actions;
+}
+
+void FeedDriver::on_trade(const PublicTrade& trade, Timestamp received_at) {
+  last_frame_at_ = received_at;
+  stall_reported_ = false;
+  rate_.record(received_at);
+  if (trade.symbol != symbol_) return;
+  trades_.push_front(trade);
+  while (trades_.size() > config_.viewer.trade_tape_size)
+    trades_.pop_back();
+}
+
+void FeedDriver::on_frame(Timestamp received_at) {
+  last_frame_at_ = received_at;
+  stall_reported_ = false;
+}
+
+DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnapshot& snapshot,
+                                      Timestamp at) {
+  DriverActions actions;
+  if (sync_request_ == request_id) {
+    sync_request_.reset();
+    if (!book_.wants_snapshot()) return actions;
+    switch (book_.on_snapshot(snapshot)) {
+      case SnapshotOutcome::Synced:
+        machine_.on(SyncEvent::BookSynced);
+        notice_.clear();
+        next_reconcile_at_ = at + config_.reconcile.interval;
+        remember_book();
+        check_invariants(at);
+        break;
+      case SnapshotOutcome::TooOld:
+        next_sync_request_at_ = at + kSnapshotRetryDelay;
+        break;
+    }
+  } else if (reference_request_ == request_id) {
+    reference_request_.reset();
+    if (book_.synced()) consider_reference(snapshot, at);
+  }
+  // Anything else answers a request that was given up on.
+  maybe_request_sync(at, actions);
+  return actions;
+}
+
+DriverActions FeedDriver::on_snapshot_failed(std::uint64_t request_id, std::string_view error,
+                                             bool rate_limited, Duration retry_after,
+                                             Timestamp at) {
+  if (rate_limited) {
+    // The exchange said to stay away. Nothing is asked of the REST API until then.
+    rest_blocked_until_ = at + (retry_after > Duration::zero() ? retry_after : kRateLimitPause);
+  }
+  if (sync_request_ == request_id) {
+    sync_request_.reset();
+    next_sync_request_at_ = at + kSnapshotRetryDelay;
+    notice_ = "snapshot request failed: " + std::string(error);
+  } else if (reference_request_ == request_id) {
+    reference_request_.reset();
+    notice_ = "reconcile request failed: " + std::string(error);
+  }
+  return {};
+}
+
+DriverActions FeedDriver::on_tick(Timestamp now) {
+  DriverActions actions;
+
+  if (connected_ && !stall_reported_ && is_stalled(last_frame_at_, now, invariant_limits_)) {
+    stall_reported_ = true;
+    // A silent stream cannot be told apart from a dead one, so the connection is replaced.
+    // The disconnect that follows is what moves an untrusted state on; the event below is
+    // only for a book that was trusted until now.
+    if (machine_.trustworthy()) {
+      lose_trust(SyncEvent::VerificationFailed, DesyncCause::StalledStream, now);
+    }
+    actions.reconnect_reason = "stream stalled";
+    return actions;
+  }
+
+  maybe_request_sync(now, actions);
+
+  if (machine_.trustworthy() && !reference_request_ && now >= next_reconcile_at_ &&
+      now >= rest_blocked_until_) {
+    if (waiting_reference_) {
+      // The previous reference never lined up with the book. Give up on it.
+      count_misaligned(waiting_reference_->last_update_id, now);
+      waiting_reference_.reset();
+    }
+    next_reconcile_at_ = now + config_.reconcile.interval;
+    reference_request_ = next_request_id_++;
+    actions.snapshot_requests.push_back(SnapshotRequest{
+        *reference_request_, SnapshotPurpose::Reference, config_.reconcile.snapshot_limit});
+  }
+  return actions;
+}
+
+DriverActions FeedDriver::request_resync(Timestamp now) {
+  DriverActions actions;
+  const bool was_trusted = machine_.trustworthy();
+  start_over(now);
+  if (was_trusted) history_.record_desync(DesyncCause::Requested, now);
+  notice_ = std::string(to_string(DesyncCause::Requested));
+  maybe_request_sync(now, actions);
+  return actions;
+}
+
+FeedView FeedDriver::view(std::size_t max_levels, Timestamp now) {
+  FeedView view;
+  view.exchange = config_.exchange.name;
+  view.symbol = symbol_;
+  view.state = machine_.state();
+  view.trustworthy = machine_.trustworthy();
+
+  view.book.update_id = shown_book_.update_id;
+  const auto take = [max_levels](const std::vector<BookLevel>& levels) {
+    const auto count = static_cast<std::ptrdiff_t>(std::min(max_levels, levels.size()));
+    return std::vector<BookLevel>(levels.begin(), levels.begin() + count);
+  };
+  view.book.bids = take(shown_book_.bids);
+  view.book.asks = take(shown_book_.asks);
+
+  view.trades.assign(trades_.begin(), trades_.end());
+
+  if (const auto sample = history_.latest()) {
+    MatchRate rate;
+    rate.bid_percent = match_percent(sample->bids);
+    rate.ask_percent = match_percent(sample->asks);
+    rate.compare_levels = reconcile_options_.compare_levels;
+    rate.at = sample->at;
+    rate.passed = sample->passed;
+    view.match = rate;
+  }
+  view.reconciles_compared = history_.compared_total();
+  view.reconciles_misaligned = history_.misaligned_total();
+  view.desync_total = history_.desync_total();
+  if (const auto desyncs = history_.desyncs(); !desyncs.empty()) {
+    view.last_desync = desyncs.back();
+  }
+
+  view.connected = connected_;
+  view.messages_per_second = rate_.per_second(now);
+  view.notice = notice_;
+  view.as_of = now;
+  return view;
+}
+
+}  // namespace fauxchange::feed

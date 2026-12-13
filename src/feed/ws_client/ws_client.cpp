@@ -64,6 +64,14 @@ class WsClient::Impl : public std::enable_shared_from_this<Impl> {
     });
   }
 
+  void reconnect(std::string reason) {
+    asio::post(io_, [self = shared_from_this(), reason = std::move(reason)]() mutable {
+      if (self->stopped_ || self->stream_ == nullptr) return;
+      self->drop_reason_ = std::move(reason);
+      self->interrupt();
+    });
+  }
+
   void stop() {
     // Set first, from the calling thread, so no handler starts after stop() returns.
     stopped_ = true;
@@ -118,6 +126,11 @@ class WsClient::Impl : public std::enable_shared_from_this<Impl> {
       resolver_ = nullptr;
       stream_ = nullptr;
       if (stopped_) break;
+      if (!drop_reason_.empty()) {
+        // reconnect() closed the socket. Report its reason, not "operation canceled".
+        reason = std::move(drop_reason_);
+        drop_reason_.clear();
+      }
 
       if (switching_) {
         // A requested change of stream, not a failure.
@@ -215,6 +228,7 @@ class WsClient::Impl : public std::enable_shared_from_this<Impl> {
   std::string target_;
   bool started_ = false;
   bool switching_ = false;
+  std::string drop_reason_;
   std::uint64_t connection_id_ = 0;
   tcp::resolver* resolver_ = nullptr;
   Stream* stream_ = nullptr;
@@ -238,6 +252,10 @@ void WsClient::start(std::string target) {
 
 void WsClient::switch_target(std::string target) {
   impl_->switch_target(std::move(target));
+}
+
+void WsClient::reconnect(std::string reason) {
+  impl_->reconnect(std::move(reason));
 }
 
 void WsClient::stop() {

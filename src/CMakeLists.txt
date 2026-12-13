@@ -46,7 +46,9 @@ target_link_libraries(fauxchange_feed_core
 add_library(fauxchange_feed STATIC
   feed/endpoints.cpp
   feed/feed_config.cpp
+  feed/feed_driver.cpp
   feed/fixture.cpp
+  feed/live_feed.cpp
   feed/parse.cpp
   feed/rest_client/rest_client.cpp
   feed/tls.cpp
