@@ -1,0 +1,23 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"The documented procedure from start to finish: three diffs are buffered, a snapshot lands inside the second, and the stream carries on."}
+
+# Step 2 of the procedure: diffs arrive before any snapshot exists and are buffered.
+# 0: [101,103] ends before the snapshot (105) and must be discarded. If it were applied,
+#    the book would show a bid at 96.00.
+{"kind":"stream","t":1000000,"data":{"e":"depthUpdate","E":1000,"s":"TESTUSDT","U":101,"u":103,"b":[["96.00","9.0"]],"a":[]}}
+# 1: [104,106] straddles the snapshot. It is the first diff applied: the bid at 98.00
+#    goes from 3.0 to 5.0 and the ask at 101.00 from 1.0 to 2.0.
+{"kind":"stream","t":1100000,"data":{"e":"depthUpdate","E":1100,"s":"TESTUSDT","U":104,"u":106,"b":[["98.00","5.0"]],"a":[["101.00","2.0"]]}}
+# 2: [107,110] follows directly. It removes the bid at 99.00 and adds an ask at 102.00.
+{"kind":"stream","t":1200000,"data":{"e":"depthUpdate","E":1200,"s":"TESTUSDT","U":107,"u":110,"b":[["99.00","0.0"]],"a":[["102.00","4.0"]]}}
+
+# Step 3: the snapshot, as of update 105.
+# 3:
+{"kind":"snapshot","t":1250000,"limit":5000,"data":{"lastUpdateId":105,"bids":[["99.00","1.0"],["98.00","3.0"],["97.00","2.0"]],"asks":[["101.00","1.0"],["103.00","6.0"]]}}
+
+# Step 7 continues with live diffs.
+# 4: [111,112] adds a bid at 99.50 and removes the ask at 101.00.
+{"kind":"stream","t":1300000,"data":{"e":"depthUpdate","E":1300,"s":"TESTUSDT","U":111,"u":112,"b":[["99.50","0.7"]],"a":[["101.00","0.0"]]}}
+# 5: [113,113] adds an ask at 100.50. It also removes a bid at 95.00 that was never in the
+#    book, which must change nothing.
+{"kind":"stream","t":1400000,"data":{"e":"depthUpdate","E":1400,"s":"TESTUSDT","U":113,"u":113,"b":[["95.00","0.0"]],"a":[["100.50","0.3"]]}}

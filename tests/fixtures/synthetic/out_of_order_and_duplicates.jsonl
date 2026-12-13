@@ -1,0 +1,24 @@
+# Hand-written. See tests/fixtures/README.md. Record numbers in the comments count from 0.
+{"kind":"meta","format":1,"exchange":"synthetic","symbol":"TESTUSDT","synthetic":true,"description":"Diffs that repeat or arrive late are ignored. A diff that arrives early is a gap."}
+
+# 0, 1: sync at 502. The buffered diff [501,502] is fully covered by the snapshot.
+{"kind":"stream","t":5000000,"data":{"e":"depthUpdate","E":5000,"s":"TESTUSDT","U":501,"u":502,"b":[["30.00","1.0"]],"a":[]}}
+{"kind":"snapshot","t":5050000,"limit":5000,"data":{"lastUpdateId":502,"bids":[["30.00","1.0"]],"asks":[["31.00","1.0"]]}}
+# 2: [503,505] follows directly.
+{"kind":"stream","t":5100000,"data":{"e":"depthUpdate","E":5100,"s":"TESTUSDT","U":503,"u":505,"b":[["30.00","2.0"]],"a":[["31.00","3.0"]]}}
+# 3: the same event again.
+{"kind":"stream","t":5150000,"data":{"e":"depthUpdate","E":5150,"s":"TESTUSDT","U":503,"u":505,"b":[["30.00","2.0"]],"a":[["31.00","3.0"]]}}
+# 4: [501,502] again, arriving late. Applying it would put the bid back to 1.0.
+{"kind":"stream","t":5200000,"data":{"e":"depthUpdate","E":5200,"s":"TESTUSDT","U":501,"u":502,"b":[["30.00","1.0"]],"a":[]}}
+# 5: [506,507] follows directly.
+{"kind":"stream","t":5300000,"data":{"e":"depthUpdate","E":5300,"s":"TESTUSDT","U":506,"u":507,"b":[],"a":[["31.00","0.0"],["32.00","1.0"]]}}
+# 6: [504,506] arrives late. It overlaps what has been applied and ends before the book's
+#    update ID (507). Applying it would set the bid to 9.0.
+{"kind":"stream","t":5400000,"data":{"e":"depthUpdate","E":5400,"s":"TESTUSDT","U":504,"u":506,"b":[["30.00","9.0"]],"a":[]}}
+# 7: [508,509] follows directly.
+{"kind":"stream","t":5500000,"data":{"e":"depthUpdate","E":5500,"s":"TESTUSDT","U":508,"u":509,"b":[["29.00","1.0"]],"a":[]}}
+# 8: [508,511] overlaps the book's update ID (509) and runs past it. The documented rule
+#    applies it: it does not end before the book, and it does not start after 509 + 1.
+{"kind":"stream","t":5600000,"data":{"e":"depthUpdate","E":5600,"s":"TESTUSDT","U":508,"u":511,"b":[["30.00","4.0"]],"a":[]}}
+# 9: [514,515] arrives early. Updates 512 and 513 are missing: a gap.
+{"kind":"stream","t":5700000,"data":{"e":"depthUpdate","E":5700,"s":"TESTUSDT","U":514,"u":515,"b":[["28.00","1.0"]],"a":[]}}

@@ -48,6 +48,7 @@ if(FAUXCHANGE_WERROR)
 endif()
 
 add_subdirectory(src)
+add_subdirectory(tools/capture)
 
 if(FAUXCHANGE_BUILD_TESTS)
   enable_testing()
