@@ -63,6 +63,26 @@ target_link_libraries(fauxchange_feed
     Threads::Threads
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
 
+# viewer: the terminal order-book viewer. Drawing and key handling live in a library so the
+# unit tests can render frames off screen. viewer/demo is temporary: a placeholder book and a
+# fixture replay that let the UI run before the feed core is implemented.
+add_library(fauxchange_viewer STATIC
+  viewer/app.cpp
+  viewer/demo/demo_replay.cpp
+  viewer/demo/demo_source.cpp
+  viewer/demo/placeholder_book.cpp
+  viewer/format.cpp
+  viewer/ladder.cpp
+  viewer/render.cpp
+  viewer/ui_state.cpp)
+target_link_libraries(fauxchange_viewer
+  PUBLIC fauxchange_feed ftxui::component ftxui::dom ftxui::screen
+  PRIVATE fauxchange_warnings)
+
+add_executable(viewer viewer/main.cpp)
+target_link_libraries(viewer
+  PRIVATE fauxchange_warnings fauxchange_viewer)
+
 # The server binary. main.cpp only wires the libraries together.
 add_executable(fauxchange main.cpp)
 target_compile_definitions(fauxchange PRIVATE FAUXCHANGE_VERSION="${PROJECT_VERSION}")

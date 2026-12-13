@@ -26,7 +26,12 @@ add_executable(unit_tests
   feed/test_fixture.cpp
   feed/test_parse.cpp
   feed/test_rest_client.cpp
-  feed/test_ws_client.cpp)
+  feed/test_ws_client.cpp
+  viewer/test_demo.cpp
+  viewer/test_format.cpp
+  viewer/test_ladder.cpp
+  viewer/test_render.cpp
+  viewer/test_ui_state.cpp)
 
 target_include_directories(unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(unit_tests PRIVATE
@@ -41,6 +46,7 @@ target_link_libraries(unit_tests
     fauxchange_engine
     fauxchange_api
     fauxchange_feed
+    fauxchange_viewer
     nlohmann_json::nlohmann_json
     Catch2::Catch2WithMain)
 
