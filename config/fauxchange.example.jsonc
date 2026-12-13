@@ -1,0 +1,52 @@
+// Example fauxchange configuration.
+//
+// Copy this file, edit the copy, and start the server with:
+//   ./build/bin/fauxchange --config path/to/your-config.jsonc
+//
+// Comments are allowed. Unknown keys are rejected, so a typo fails at startup.
+{
+  // Where the server listens. Keep it on the loopback interface: fauxchange has no TLS and
+  // its API keys are test fixtures, not secrets.
+  "listen": {
+    "host": "127.0.0.1",
+    "rest_port": 8080, // REST API, e.g. http://127.0.0.1:8080/api/v3/ping
+    "ws_port": 8081    // WebSocket streams (reserved; not served until Phase 3)
+  },
+
+  // Tradable symbols. tick_size is the smallest price step and step_size the smallest
+  // quantity step. Both are decimal strings, not numbers, so they stay exact.
+  "symbols": [
+    {
+      "symbol": "BTCUSDT",
+      "base_asset": "BTC",
+      "quote_asset": "USDT",
+      "tick_size": "0.01",
+      "step_size": "0.00001"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "base_asset": "ETH",
+      "quote_asset": "USDT",
+      "tick_size": "0.01",
+      "step_size": "0.0001"
+    }
+  ],
+
+  // Fake accounts. A bot authenticates with api_key and signs requests with api_secret,
+  // exactly as it would against the real exchange. These values are made up. Never put real
+  // exchange credentials in a fauxchange config: nothing here needs them.
+  "accounts": [
+    {
+      "name": "alice",
+      "api_key": "fauxchange-example-key-alice",
+      "api_secret": "fauxchange-example-secret-alice",
+      "balances": { "BTC": "10", "ETH": "100", "USDT": "1000000" }
+    },
+    {
+      "name": "bob",
+      "api_key": "fauxchange-example-key-bob",
+      "api_secret": "fauxchange-example-secret-bob",
+      "balances": { "BTC": "10", "ETH": "100", "USDT": "1000000" }
+    }
+  ]
+}
