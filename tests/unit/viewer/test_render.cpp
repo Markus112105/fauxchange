@@ -371,6 +371,25 @@ TEST_CASE("render: the last desync and the feed's notice are shown", "[viewer][r
   CHECK(draw(synced_view(), ui_state()).contains("no desync so far"));
 }
 
+TEST_CASE("render: on a narrow terminal a long notice is cut short, not the counters",
+          "[viewer][render]") {
+  FeedView view = synced_view();
+  view.reconnects = 4;
+  view.last_desync = DesyncEvent{kNow + (-std::chrono::seconds(12)), DesyncCause::Gap};
+  view.desync_total = 3;
+  view.notice = "snapshot request failed: the exchange did not answer within ten seconds";
+
+  const Frame frame = draw(view, ui_state(), 80);
+  INFO(frame.all());
+
+  // The line is too long for 80 columns. What is lost is the end of it.
+  CHECK(frame.contains("msg/s | reconnects 4 | last desync: gap in update IDs, 12s ago"));
+  CHECK_FALSE(frame.contains("within ten seconds"));
+  // The first status line is whole.
+  CHECK(frame.contains("SYNCED"));
+  CHECK(frame.contains("reconciled never"));
+}
+
 TEST_CASE("render: a lost connection and unparsed messages are called out", "[viewer][render]") {
   FeedView view = synced_view();
   view.connected = false;

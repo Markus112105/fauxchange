@@ -87,13 +87,18 @@ std::string reconciled(const feed::FeedView& view) {
   return "reconciled " + format_age(view.as_of - view.match->at) + " ago";
 }
 
+// Marks the one part of a line that gives up its width when the terminal is too narrow for
+// the whole line. Without it the layout takes a little from every part, which turns
+// "reconnects 4" into "reconnect".
+const auto cut_first = ftxui::flex_shrink;
+
 // The first status line: the state, and how the book compares with the exchange.
 Element status_bar(const feed::FeedView& view, const UiState& ui) {
   return hbox({
       state_badge(view.state),
       text("  "),
       match_rate(view, ui),
-      text(" | " + reconciled(view)),
+      text(" | " + reconciled(view)) | cut_first,
   });
 }
 
@@ -118,7 +123,7 @@ Element detail_line(const feed::FeedView& view) {
     rest = " | no desync so far";
   }
   if (!view.notice.empty()) rest += " | " + view.notice;
-  parts.push_back(text(rest) | dim);
+  parts.push_back(text(rest) | dim | cut_first);
   return hbox(std::move(parts));
 }
 
