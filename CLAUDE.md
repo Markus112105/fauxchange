@@ -56,7 +56,8 @@ For all four:
 
 ## Architecture rules
 
-Full text and rationale in `docs/DESIGN.md`.
+Full text and rationale in `docs/DESIGN.md`. Judgment calls made without the owner are
+logged in `docs/DECISIONS.md`; add to it when you make one.
 
 1. The engine is single-threaded and deterministic: the same inputs give the same trades and
    the same final state.

@@ -356,6 +356,8 @@ change any of them in Phase 1 by changing the tests and the contract in
 
 Defaults chosen while writing the interfaces and their tests. Like the Phase 0 ones, they
 are the owner's to change, by changing the tests and the header comments together.
+Choices about the work itself (which exchange, which libraries, how the brief was read) are
+logged in [DECISIONS.md](DECISIONS.md).
 
 - **Default exchange: binance.us.** From the development machine `api.binance.com` and
   `stream.binance.com` answer HTTP 451; `api.binance.us` and `stream.binance.us` work. Both

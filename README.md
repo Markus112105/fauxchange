@@ -155,6 +155,7 @@ tests/compat/.venv/bin/python -m pytest tests/compat -v
   open questions
 - [Compatibility](docs/COMPATIBILITY.md): which exchange endpoints the feed reads, which
   endpoints the mock exchange implements, and what has not been verified
+- [Decisions](docs/DECISIONS.md): judgment calls made while building, each with its reason
 - [Fill model](docs/FILL_MODEL.md): how replay is planned to fill orders, and its limits
 
 ## License

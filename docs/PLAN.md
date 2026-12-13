@@ -5,7 +5,8 @@ how to tell the phase is finished. Tick a box only after the thing has been buil
 checked, and record anything that turned out differently under the phase's **Findings**.
 
 Design rules are in [DESIGN.md](DESIGN.md). API coverage is in
-[COMPATIBILITY.md](COMPATIBILITY.md).
+[COMPATIBILITY.md](COMPATIBILITY.md). Judgment calls made along the way are in
+[DECISIONS.md](DECISIONS.md).
 
 **Order of work.** The terminal order-book viewer and the verified feed under it come
 first (Phase V). The mock exchange phases (1 to 6) follow.
