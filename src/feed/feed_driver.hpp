@@ -87,13 +87,19 @@ class FeedDriver {
   struct Pacing {
     /// The exchange asked to be left alone until then. Zero when it has not.
     Timestamp rest_blocked_until;
+    /// No sync snapshot is asked for before then: the retry wait in progress, if any.
+    Timestamp next_sync_request_at;
     /// How long the next failed sync snapshot waits before its retry.
     Duration retry_delay = kSnapshotRetryDelay;
+    /// When the user last had a resync carried out, for kRequestedResyncSpacing.
+    std::optional<Timestamp> last_requested_resync_at;
   };
 
   FeedDriver(const FeedConfig& config, std::string symbol);
 
-  [[nodiscard]] Pacing pacing() const noexcept { return {rest_blocked_until_, retry_delay_}; }
+  [[nodiscard]] Pacing pacing() const noexcept {
+    return {rest_blocked_until_, next_sync_request_at_, retry_delay_, last_requested_resync_at_};
+  }
   /// Takes over another driver's pacing. Call before the first event.
   void inherit(const Pacing& previous) noexcept;
   /// Stays away from the REST API until `until`, or until its own limit if that is later.

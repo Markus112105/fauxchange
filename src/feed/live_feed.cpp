@@ -40,8 +40,10 @@ constexpr std::size_t kBatch = 256;
 // Book levels per side in a published view. The viewer shows at most this many.
 constexpr std::size_t kPublishedLevels = 50;
 // The least time between two changes of symbol. Each one opens a new connection and costs a
-// full sync snapshot (request weight 250). One every five seconds is 3000 a minute at most,
-// half of what the exchange allows, however long the key is held down.
+// full sync snapshot (request weight 250). One every five seconds is 3000 a minute for the
+// snapshots the switches themselves cause, half of what the exchange allows, however long
+// the key is held down. Retries and requested resyncs are paced by the driver, and that
+// pacing is handed from each driver to the next.
 constexpr std::chrono::seconds kMinSwitchInterval{5};
 
 // What the network thread puts on the queue.
@@ -217,7 +219,8 @@ class LiveFeed::Impl {
     last_switch_at_ = now;
     ++epoch_;
     // The new driver starts with an empty book and keeps what the old one had learned about
-    // pacing: a rate-limit pause does not end because the symbol changed.
+    // pacing: a rate-limit pause, a retry wait or the spacing of requested resyncs does not
+    // end because the symbol changed.
     const FeedDriver::Pacing pacing = driver_->pacing();
     driver_ = std::make_unique<FeedDriver>(config_, in.symbol);
     driver_->inherit(pacing);

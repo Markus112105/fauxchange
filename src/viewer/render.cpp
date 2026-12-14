@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace fauxchange::viewer {
@@ -91,7 +92,8 @@ std::string percent(const std::optional<int>& value) {
 Element match_rate(const feed::FeedView& view, const UiState& ui) {
   if (!view.match) {
     // No number is shown that was not measured. The demo never measures one.
-    return text(ui.demo ? "match n/a (demo)" : "match n/a");
+    Element none = text(ui.demo ? "match n/a (demo)" : "match n/a");
+    return view.stopped ? none | dim : none;
   }
   const feed::MatchRate& match = *view.match;
   const std::string numbers = "match bid " + percent(match.bid_percent) + " ask " +
@@ -99,14 +101,30 @@ Element match_rate(const feed::FeedView& view, const UiState& ui) {
                               std::to_string(match.compare_levels);
   // A rate measured on a book that has since been rebuilt, or by a feed that has since
   // stopped, is history, and is shown as such.
-  if (view.stopped) return text(numbers + ", before the feed stopped)") | dim;
+  if (view.stopped) return text(numbers + ", at the end)") | dim;
   if (!match.of_current_book) return text(numbers + ", before resync)") | dim;
   Element element = text(numbers + ")");
   return match.passed ? element : element | color(Color::Red) | bold;
 }
 
+// The time the view was made. In the demo it is the recording's clock, not the wall's. A
+// stopped feed's clock is the time of its last view, and is drawn as old like the rest.
+Element clock_element(const feed::FeedView& view, const UiState& ui) {
+  const std::string clock = format_clock(view.as_of) + " UTC ";
+  if (ui.demo) return text("recorded " + clock);
+  if (view.stopped) return text("last update " + clock) | dim;
+  return text(clock);
+}
+
+// How an age is worded. A stopped feed's view is frozen, so its ages are measured from the
+// last update (the time in the header) and not from now: "ago" would be untrue.
+std::string_view age_suffix(const feed::FeedView& view) {
+  return view.stopped ? " earlier" : " ago";
+}
+
 std::string reconciled(const feed::FeedView& view) {
-  std::string text = view.match ? "reconciled " + format_age(view.as_of - view.match->at) + " ago"
+  std::string text = view.match ? "reconciled " + format_age(view.as_of - view.match->at) +
+                                      std::string(age_suffix(view))
                                 : std::string("reconciled never");
   // Checks that were attempted and could not be lined up with the book. Without this a
   // book that is never compared would look the same as one nobody tried to compare.
@@ -161,7 +179,7 @@ Element detail_line(const feed::FeedView& view, const UiState& ui) {
   std::string rest;
   if (view.last_desync) {
     rest = " | last desync: " + std::string(feed::to_string(view.last_desync->cause)) + ", " +
-           format_age(view.as_of - view.last_desync->at) + " ago (" +
+           format_age(view.as_of - view.last_desync->at) + std::string(age_suffix(view)) + " (" +
            std::to_string(view.desync_total) + " in all)";
   } else {
     rest = " | no desync so far";
@@ -322,12 +340,7 @@ Element header(const feed::FeedView& view, const UiState& ui) {
       text(" fauxchange viewer ") | bold,
       text(" " + view.symbol + " @ " + view.exchange + " "),
       filler(),
-      // In the demo the clock is the recording's, not the wall's. A stopped feed's clock
-      // is the time of its last view.
-      text((ui.demo        ? "recorded "
-            : view.stopped ? "last update "
-                           : "") +
-           format_clock(view.as_of) + " UTC "),
+      clock_element(view, ui),
   };
   if (ui.demo) {
     parts.push_back(text(" DEMO ") | bold | color(Color::Black) | bgcolor(Color::Yellow));
