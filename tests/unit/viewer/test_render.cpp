@@ -489,6 +489,12 @@ TEST_CASE("render: what a stopped feed last knew is shown as old", "[viewer][ren
     CHECK(rebuilt.contains("match bid 100% ask 100% (top 20, before resync)"));
     CHECK_FALSE(rebuilt.contains("at the end)"));
     CHECK(rebuilt.cell_at("match bid").dim);
+
+    // This status line is two columns wider than an 80-column terminal. What gives way is
+    // the end of the age; the rate and its label are not cut.
+    const Frame narrow = draw(view, ui_state(), 80);
+    INFO(narrow.all());
+    CHECK(narrow.contains("match bid 100% ask 100% (top 20, before resync) | reconciled 4s"));
   }
   SECTION("and the status line still fits 80 columns") {
     const Frame narrow = draw(view, ui_state(), 80);

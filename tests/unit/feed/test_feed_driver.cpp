@@ -314,6 +314,18 @@ TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "
   CHECK(second.pacing().next_sync_request_at == after(std::chrono::seconds(32)));
   CHECK(second.pacing().retry_delay == std::chrono::seconds(16));
   CHECK(second.pacing().last_requested_resync_at == after(std::chrono::seconds(4)));
+
+  // And a stricter limit replaces the driver's own, for each of the four.
+  FeedDriver::Pacing stricter;
+  stricter.rest_blocked_until = after(std::chrono::seconds(120));
+  stricter.next_sync_request_at = after(std::chrono::seconds(40));
+  stricter.retry_delay = std::chrono::seconds(32);
+  stricter.last_requested_resync_at = after(std::chrono::seconds(9));
+  second.inherit(stricter);
+  CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(120)));
+  CHECK(second.pacing().next_sync_request_at == after(std::chrono::seconds(40)));
+  CHECK(second.pacing().retry_delay == std::chrono::seconds(32));
+  CHECK(second.pacing().last_requested_resync_at == after(std::chrono::seconds(9)));
 }
 
 TEST_CASE("driver: what one driver learned about pacing is handed to the next",
