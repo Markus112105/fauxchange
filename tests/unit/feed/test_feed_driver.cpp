@@ -270,6 +270,48 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
   }
 }
 
+TEST_CASE("driver: what one driver learned about pacing is handed to the next",
+          "[feed_driver][feedspec]") {
+  // A symbol switch replaces the driver. The exchange's rate limit is on the address the
+  // requests come from, not on the symbol, so a pause must not end because the symbol
+  // changed, and neither may a retry wait that has grown.
+  const Fixture source = fixture("synthetic/sync_basic.jsonl");
+  FeedDriver first(test_config(), "TESTUSDT");
+  static_cast<void>(first.on_connected(kStart));
+  const SnapshotRequest refused = only_request(first.on_diff(diff_at(source, 0), kStart));
+  static_cast<void>(
+      first.on_snapshot_failed(refused.id, "HTTP 429", true, std::chrono::seconds(45), kStart));
+
+  CHECK(first.pacing().rest_blocked_until == after(std::chrono::seconds(45)));
+  CHECK(first.pacing().retry_delay == std::chrono::seconds(2));  // one failure so far
+
+  FeedDriver second(test_config(), "TESTUSDT");
+  second.inherit(first.pacing());
+  static_cast<void>(second.on_connected(after(std::chrono::seconds(1))));
+
+  // Its first buffered diff would otherwise be followed by a snapshot request at once.
+  CHECK(
+      second.on_diff(diff_at(source, 0), after(std::chrono::seconds(1))).snapshot_requests.empty());
+  second.on_trade(a_trade(1), after(std::chrono::seconds(25)));
+  CHECK(second.on_diff(diff_at(source, 1), after(std::chrono::seconds(44)))
+            .snapshot_requests.empty());
+  CHECK(second.on_tick(after(std::chrono::milliseconds(44'999))).snapshot_requests.empty());
+  const SnapshotRequest retry = only_request(second.on_tick(after(std::chrono::seconds(45))));
+  CHECK(retry.purpose == SnapshotPurpose::Sync);
+
+  // The inherited wait is 2 s, not the 1 s a driver starts with.
+  static_cast<void>(second.on_snapshot_failed(retry.id, "timed out", false, std::chrono::seconds(0),
+                                              after(std::chrono::seconds(45))));
+  CHECK(second.on_tick(after(std::chrono::milliseconds(46'999))).snapshot_requests.empty());
+  CHECK(second.on_tick(after(std::chrono::seconds(47))).snapshot_requests.size() == 1);
+
+  SECTION("a later limit is never shortened by an earlier one") {
+    second.block_rest_until(after(std::chrono::seconds(90)));
+    second.block_rest_until(after(std::chrono::seconds(60)));
+    CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
+  }
+}
+
 TEST_CASE("driver: sync snapshots that keep failing are asked for less and less often",
           "[feed_driver][feedspec]") {
   // A snapshot of 5000 levels is the heaviest request the feed makes. Retrying one every

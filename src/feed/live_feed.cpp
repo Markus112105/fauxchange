@@ -39,8 +39,10 @@ constexpr std::chrono::milliseconds kTick{100};
 constexpr std::size_t kBatch = 256;
 // Book levels per side in a published view. The viewer shows at most this many.
 constexpr std::size_t kPublishedLevels = 50;
-// The least time between two changes of symbol. Each one opens a new connection.
-constexpr std::chrono::seconds kMinSwitchInterval{1};
+// The least time between two changes of symbol. Each one opens a new connection and costs a
+// full sync snapshot (request weight 250). One every five seconds is 3000 a minute at most,
+// half of what the exchange allows, however long the key is held down.
+constexpr std::chrono::seconds kMinSwitchInterval{5};
 
 // What the network thread puts on the queue.
 struct StreamIn {
@@ -178,7 +180,17 @@ class LiveFeed::Impl {
   }
 
   void handle(SnapshotIn& in) {
-    if (in.epoch != epoch_) return;  // asked for on behalf of a symbol we have since left
+    if (in.epoch != epoch_) {
+      // Asked for on behalf of a symbol we have since left, so the answer itself is of no
+      // use. A rate-limit answer still counts: it is addressed to this machine, whichever
+      // symbol the request was about.
+      if (in.rate_limited) {
+        driver_->block_rest_until(in.at + (in.retry_after > Duration::zero()
+                                               ? in.retry_after
+                                               : FeedDriver::kRateLimitPause));
+      }
+      return;
+    }
     if (in.snapshot) {
       perform(driver_->on_snapshot(in.request_id, *in.snapshot, in.at));
     } else {
@@ -204,7 +216,11 @@ class LiveFeed::Impl {
     if (last_switch_at_ && now - *last_switch_at_ < kMinSwitchInterval) return;
     last_switch_at_ = now;
     ++epoch_;
+    // The new driver starts with an empty book and keeps what the old one had learned about
+    // pacing: a rate-limit pause does not end because the symbol changed.
+    const FeedDriver::Pacing pacing = driver_->pacing();
     driver_ = std::make_unique<FeedDriver>(config_, in.symbol);
+    driver_->inherit(pacing);
     ws_.switch_target(stream_target(in.symbol));
   }
 

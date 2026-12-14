@@ -17,9 +17,7 @@ They are run by hand, never as part of the normal test suite or CI.
   If it does not serve the place the scripts would run from, the scripts are not run from
   there. This project does not use or document ways around a regional block; how the
   signed-endpoint check gets done in that case is the owner's decision.
-- The market-data-only host `https://data-api.binance.vision` answered public requests from
-  the same machine (ping, time, and the public market-data endpoints). It serves the live
-  exchange's public data and cannot help with signed endpoints. Whether to rely on it from
-  a location the main API declines is the owner's call.
+- Which host the public-endpoint checks may use from such a location is the owner's
+  decision too. See `docs/DECISIONS.md`, entries 1, 35 and 45.
 - Signed endpoints need Testnet API keys. Read them from environment variables and never
   commit them.
