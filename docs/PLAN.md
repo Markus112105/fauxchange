@@ -158,9 +158,9 @@ green without needing the next.
 - Other hosts were probed that day as well. They are listed once, for the owner, in
   [DECISIONS.md](DECISIONS.md), entry 1. Nothing reads them.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
-  `ubuntu:24.04` container) had no warnings and all 159 must-pass tests passed at commit
-  `1b10018`, which includes the review fixes. The feed and engine specifications failed
-  there as they do on macOS.
+  `ubuntu:24.04` container) had no warnings and all 160 must-pass tests passed at commit
+  `17b3175`, which has every code change made after the two reviews. The feed and engine
+  specifications failed there as they do on macOS.
 - Docs baseline for the feed: `https://docs.binance.us`, retrieved 2026-12-13 (latest
   change-log entry 2026-12-08). The GitHub copy of those docs was last updated in 2024 and
   was not used.
