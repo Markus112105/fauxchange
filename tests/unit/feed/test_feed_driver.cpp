@@ -270,6 +270,39 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
   }
 }
 
+TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "[pacing]") {
+  // pacing(), inherit() and block_rest_until() touch only the driver's own bookkeeping, so
+  // this much can run today, unlike the tests tagged [feed_driver].
+  FeedDriver first(test_config(), "TESTUSDT");
+  CHECK(first.pacing().rest_blocked_until == Timestamp{});
+  CHECK(first.pacing().next_sync_request_at == Timestamp{});
+  CHECK(first.pacing().retry_delay == FeedDriver::kSnapshotRetryDelay);
+  CHECK_FALSE(first.pacing().last_requested_resync_at.has_value());
+
+  // A later limit is never shortened by an earlier one.
+  first.block_rest_until(after(std::chrono::seconds(90)));
+  first.block_rest_until(after(std::chrono::seconds(60)));
+  CHECK(first.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
+
+  FeedDriver::Pacing learned = first.pacing();
+  learned.next_sync_request_at = after(std::chrono::seconds(32));
+  learned.retry_delay = std::chrono::seconds(16);
+  learned.last_requested_resync_at = after(std::chrono::seconds(4));
+
+  FeedDriver second(test_config(), "OTHERUSDT");
+  second.inherit(learned);
+  const FeedDriver::Pacing handed_on = second.pacing();
+  CHECK(handed_on.rest_blocked_until == after(std::chrono::seconds(90)));
+  CHECK(handed_on.next_sync_request_at == after(std::chrono::seconds(32)));
+  CHECK(handed_on.retry_delay == std::chrono::seconds(16));
+  CHECK(handed_on.last_requested_resync_at == after(std::chrono::seconds(4)));
+
+  // Inheriting never brings a limit forward either.
+  second.inherit(FeedDriver::Pacing{});
+  CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
+  CHECK(second.pacing().next_sync_request_at == after(std::chrono::seconds(32)));
+}
+
 TEST_CASE("driver: what one driver learned about pacing is handed to the next",
           "[feed_driver][feedspec]") {
   // A symbol switch replaces the driver. The exchange's rate limit is on the address the
@@ -309,6 +342,57 @@ TEST_CASE("driver: what one driver learned about pacing is handed to the next",
     second.block_rest_until(after(std::chrono::seconds(90)));
     second.block_rest_until(after(std::chrono::seconds(60)));
     CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
+  }
+}
+
+TEST_CASE("driver: a retry wait and the spacing of resyncs are handed on too",
+          "[feed_driver][feedspec]") {
+  const Fixture source = fixture("synthetic/sync_basic.jsonl");
+  FeedDriver::Pacing learned;
+  learned.next_sync_request_at = after(std::chrono::seconds(20));  // a retry wait in progress
+  learned.last_requested_resync_at = after(std::chrono::seconds(4));
+
+  SECTION("the wait the old driver was in is served out, and the screen says why") {
+    FeedDriver driver(test_config(), "TESTUSDT");
+    driver.inherit(learned);
+    static_cast<void>(driver.on_connected(after(std::chrono::seconds(5))));
+
+    CHECK(driver.on_diff(diff_at(source, 0), after(std::chrono::seconds(5)))
+              .snapshot_requests.empty());
+    CHECK(driver.view(10, after(std::chrono::seconds(5))).notice ==
+          "waiting before asking for a snapshot again");
+    CHECK(driver.on_tick(after(std::chrono::milliseconds(19'999))).snapshot_requests.empty());
+    const SnapshotRequest request = only_request(driver.on_tick(after(std::chrono::seconds(20))));
+
+    const Timestamp at = after(std::chrono::seconds(20));
+    static_cast<void>(driver.on_diff(diff_at(source, 1), at));
+    static_cast<void>(driver.on_diff(diff_at(source, 2), at));
+    static_cast<void>(driver.on_snapshot(request.id, snapshot_at(source, 3), at));
+    REQUIRE(driver.view(10, at).trustworthy);
+    CHECK(driver.view(10, at).notice.empty());
+  }
+  SECTION("a resync is not carried out too soon after one another driver carried out") {
+    learned.next_sync_request_at = Timestamp{};  // no retry wait in progress this time
+    FeedDriver driver(test_config(), "TESTUSDT");
+    driver.inherit(learned);
+    const Timestamp start = after(std::chrono::seconds(5));
+    static_cast<void>(driver.on_connected(start));
+    const SnapshotRequest request = only_request(driver.on_diff(diff_at(source, 0), start));
+    static_cast<void>(driver.on_diff(diff_at(source, 1), start));
+    static_cast<void>(driver.on_diff(diff_at(source, 2), start));
+    static_cast<void>(driver.on_snapshot(request.id, snapshot_at(source, 3), start));
+    REQUIRE(driver.view(10, start).trustworthy);
+
+    // The last one was at 4 s, under the old driver. Asked again at 13.999 s: ignored.
+    const Timestamp too_soon = after(std::chrono::milliseconds(13'999));
+    CHECK(driver.request_resync(too_soon).snapshot_requests.empty());
+    CHECK(driver.view(10, too_soon).trustworthy);
+
+    // At 14 s it is carried out.
+    const Timestamp later = after(std::chrono::seconds(14));
+    static_cast<void>(driver.request_resync(later));
+    CHECK_FALSE(driver.view(10, later).trustworthy);
+    CHECK(driver.view(10, later).state == SyncState::Resyncing);
   }
 }
 

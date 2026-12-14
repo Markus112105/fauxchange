@@ -67,7 +67,11 @@ void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
 
 void FeedDriver::inherit(const Pacing& previous) noexcept {
   block_rest_until(previous.rest_blocked_until);
+  if (next_sync_request_at_ < previous.next_sync_request_at) {
+    next_sync_request_at_ = previous.next_sync_request_at;
+  }
   retry_delay_ = previous.retry_delay;
+  last_requested_resync_at_ = previous.last_requested_resync_at;
 }
 
 void FeedDriver::block_rest_until(Timestamp until) noexcept {
@@ -328,6 +332,16 @@ FeedView FeedDriver::view(std::size_t max_levels, Timestamp now) {
   view.connected = connected_;
   view.messages_per_second = rate_.per_second(now);
   view.notice = notice_;
+  if (view.notice.empty() && connected_ && !view.trustworthy) {
+    // Nothing is wrong with the stream; the feed is holding back a snapshot request. Say
+    // so, or the screen sits at INITIALIZING with no reason given. This is what a pause
+    // inherited across a symbol switch looks like.
+    if (now < rest_blocked_until_) {
+      view.notice = "waiting: the exchange asked for a pause in requests";
+    } else if (now < next_sync_request_at_) {
+      view.notice = "waiting before asking for a snapshot again";
+    }
+  }
   view.as_of = now;
   return view;
 }

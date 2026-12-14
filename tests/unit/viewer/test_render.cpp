@@ -459,17 +459,34 @@ TEST_CASE("render: what a stopped feed last knew is shown as old", "[viewer][ren
   view.match = MatchRate{100, 100, 20, kNow + (-std::chrono::seconds(4)), true};
   view.messages_per_second = 12.0;
   view.reconnects = 3;
+  view.last_desync = DesyncEvent{kNow + (-std::chrono::seconds(12)), DesyncCause::Gap};
+  view.desync_total = 3;
 
-  const Frame frame = draw(view, ui_state());
+  const Frame frame = draw(view, ui_state(), 140);
   INFO(frame.all());
 
-  CHECK(frame.contains("match bid 100% ask 100% (top 20, before the feed stopped)"));
+  CHECK(frame.contains("match bid 100% ask 100% (top 20, at the end)"));
   CHECK(frame.cell_at("match bid").dim);
-  CHECK(frame.cell_at("reconciled 4s ago").dim);
+  CHECK(frame.cell_at("reconciled 4s earlier").dim);
   CHECK(frame.contains("12 msg/s at the end"));
   CHECK(frame.cell_at("12 msg/s").dim);
   CHECK(frame.cell_at("reconnects 3").dim);
-  CHECK(frame.contains("last update 21:41:00 UTC"));
+  CHECK(frame.contains("last desync: gap in update IDs, 12s earlier (3 in all)"));
+  CHECK(frame.cell_at("last update 21:41:00 UTC").dim);
+  // The view is frozen, so nothing on it is "ago": ages count back from the last update.
+  CHECK_FALSE(frame.contains(" ago"));
+
+  SECTION("and with no match rate there is still nothing drawn as current") {
+    view.match.reset();
+    const Frame without = draw(view, ui_state(), 140);
+    CHECK(without.cell_at("match n/a").dim);
+    CHECK(without.cell_at("reconciled never").dim);
+  }
+  SECTION("and the status line still fits 80 columns") {
+    const Frame narrow = draw(view, ui_state(), 80);
+    INFO(narrow.all());
+    CHECK(narrow.contains("(top 20, at the end) | reconciled 4s earlier"));
+  }
 }
 
 TEST_CASE("render: a match rate measured before a resync is shown as history", "[viewer][render]") {
