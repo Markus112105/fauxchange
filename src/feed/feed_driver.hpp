@@ -100,7 +100,8 @@ class FeedDriver {
   [[nodiscard]] Pacing pacing() const noexcept {
     return {rest_blocked_until_, next_sync_request_at_, retry_delay_, last_requested_resync_at_};
   }
-  /// Takes over another driver's pacing. Call before the first event.
+  /// Takes over another driver's pacing. Meant to be called before the first event. Each
+  /// limit ends up the stricter of this driver's own and the one handed over.
   void inherit(const Pacing& previous) noexcept;
   /// Stays away from the REST API until `until`, or until its own limit if that is later.
   void block_rest_until(Timestamp until) noexcept;

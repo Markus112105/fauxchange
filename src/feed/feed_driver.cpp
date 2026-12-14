@@ -70,8 +70,12 @@ void FeedDriver::inherit(const Pacing& previous) noexcept {
   if (next_sync_request_at_ < previous.next_sync_request_at) {
     next_sync_request_at_ = previous.next_sync_request_at;
   }
-  retry_delay_ = previous.retry_delay;
-  last_requested_resync_at_ = previous.last_requested_resync_at;
+  retry_delay_ = std::max(retry_delay_, previous.retry_delay);
+  if (previous.last_requested_resync_at &&
+      (!last_requested_resync_at_ ||
+       *last_requested_resync_at_ < *previous.last_requested_resync_at)) {
+    last_requested_resync_at_ = previous.last_requested_resync_at;
+  }
 }
 
 void FeedDriver::block_rest_until(Timestamp until) noexcept {

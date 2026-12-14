@@ -297,10 +297,23 @@ TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "
   CHECK(handed_on.retry_delay == std::chrono::seconds(16));
   CHECK(handed_on.last_requested_resync_at == after(std::chrono::seconds(4)));
 
-  // Inheriting never brings a limit forward either.
+  // Inheriting never loosens a limit either, whichever one it is.
   second.inherit(FeedDriver::Pacing{});
   CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
   CHECK(second.pacing().next_sync_request_at == after(std::chrono::seconds(32)));
+  CHECK(second.pacing().retry_delay == std::chrono::seconds(16));
+  CHECK(second.pacing().last_requested_resync_at == after(std::chrono::seconds(4)));
+
+  FeedDriver::Pacing earlier = learned;
+  earlier.rest_blocked_until = after(std::chrono::seconds(10));
+  earlier.next_sync_request_at = after(std::chrono::seconds(10));
+  earlier.retry_delay = std::chrono::seconds(2);
+  earlier.last_requested_resync_at = after(std::chrono::seconds(1));
+  second.inherit(earlier);
+  CHECK(second.pacing().rest_blocked_until == after(std::chrono::seconds(90)));
+  CHECK(second.pacing().next_sync_request_at == after(std::chrono::seconds(32)));
+  CHECK(second.pacing().retry_delay == std::chrono::seconds(16));
+  CHECK(second.pacing().last_requested_resync_at == after(std::chrono::seconds(4)));
 }
 
 TEST_CASE("driver: what one driver learned about pacing is handed to the next",
@@ -351,11 +364,15 @@ TEST_CASE("driver: a retry wait and the spacing of resyncs are handed on too",
   FeedDriver::Pacing learned;
   learned.next_sync_request_at = after(std::chrono::seconds(20));  // a retry wait in progress
   learned.last_requested_resync_at = after(std::chrono::seconds(4));
+  // A switch closes the old stream before the new one opens, and both events reach the new
+  // driver: "disconnected", then "connected". Nothing handed over may be lost on the way.
 
   SECTION("the wait the old driver was in is served out, and the screen says why") {
     FeedDriver driver(test_config(), "TESTUSDT");
     driver.inherit(learned);
+    static_cast<void>(driver.on_disconnected(after(std::chrono::seconds(5)), "switching streams"));
     static_cast<void>(driver.on_connected(after(std::chrono::seconds(5))));
+    CHECK(driver.pacing().next_sync_request_at == after(std::chrono::seconds(20)));
 
     CHECK(driver.on_diff(diff_at(source, 0), after(std::chrono::seconds(5)))
               .snapshot_requests.empty());
@@ -376,7 +393,9 @@ TEST_CASE("driver: a retry wait and the spacing of resyncs are handed on too",
     FeedDriver driver(test_config(), "TESTUSDT");
     driver.inherit(learned);
     const Timestamp start = after(std::chrono::seconds(5));
+    static_cast<void>(driver.on_disconnected(start, "switching streams"));
     static_cast<void>(driver.on_connected(start));
+    CHECK(driver.pacing().last_requested_resync_at == after(std::chrono::seconds(4)));
     const SnapshotRequest request = only_request(driver.on_diff(diff_at(source, 0), start));
     static_cast<void>(driver.on_diff(diff_at(source, 1), start));
     static_cast<void>(driver.on_diff(diff_at(source, 2), start));
