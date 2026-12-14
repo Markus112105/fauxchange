@@ -482,6 +482,14 @@ TEST_CASE("render: what a stopped feed last knew is shown as old", "[viewer][ren
     CHECK(without.cell_at("match n/a").dim);
     CHECK(without.cell_at("reconciled never").dim);
   }
+  SECTION("and a rate from before the last resync still says so") {
+    // "at the end" would read as a statement about the last book, which was never compared.
+    view.match->of_current_book = false;
+    const Frame rebuilt = draw(view, ui_state(), 140);
+    CHECK(rebuilt.contains("match bid 100% ask 100% (top 20, before resync)"));
+    CHECK_FALSE(rebuilt.contains("at the end)"));
+    CHECK(rebuilt.cell_at("match bid").dim);
+  }
   SECTION("and the status line still fits 80 columns") {
     const Frame narrow = draw(view, ui_state(), 80);
     INFO(narrow.all());

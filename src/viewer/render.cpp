@@ -101,8 +101,8 @@ Element match_rate(const feed::FeedView& view, const UiState& ui) {
                               std::to_string(match.compare_levels);
   // A rate measured on a book that has since been rebuilt, or by a feed that has since
   // stopped, is history, and is shown as such.
-  if (view.stopped) return text(numbers + ", at the end)") | dim;
   if (!match.of_current_book) return text(numbers + ", before resync)") | dim;
+  if (view.stopped) return text(numbers + ", at the end)") | dim;
   Element element = text(numbers + ")");
   return match.passed ? element : element | color(Color::Red) | bold;
 }
