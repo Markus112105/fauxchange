@@ -100,10 +100,18 @@ than the code did.
 | # | Decision | Reason |
 |---|---|---|
 | 48 | All of a driver's pacing is handed on at a symbol switch: the rate-limit pause, a retry wait in progress, the length of the next wait, and the time of the last requested resync. | 44 handed on only the first and third. A retry wait in progress ended at the switch, and the 10 s spacing of `r` started again, so `s` and `r` pressed in turn could reach the whole request weight. One limit is left as it was: `r`, at most once every 10 s, starts a sync at once even during a retry wait. |
-| 49 | While a snapshot request is being held back, the view's notice says so ("waiting: the exchange asked for a pause in requests", "waiting before asking for a snapshot again"). | A pause inherited at a switch left the new symbol at INITIALIZING with no reason on screen. |
+| 49 | While a snapshot request is being held back and there is no other notice to show, the view's notice says so ("waiting: the exchange asked for a pause in requests", "waiting before asking for a snapshot again"). | A pause inherited at a switch left the new symbol at INITIALIZING with no reason on screen. A notice already there (the cause of a desync, a failed request) is not replaced. |
 | 50 | On a stopped feed's screen ages count back from the last update ("4s earlier"); the clock and an absent match rate are dimmed like the rest; "before the feed stopped" became "at the end". | The view is frozen, so "ago" stopped being true as soon as the feed stopped, and the longer label pushed the status line past 80 columns. This corrects 46: the clock was labeled and not dimmed, and the reconnect count is dimmed and has no label of its own. |
-| 51 | One test of the pacing hand-over is tagged `[pacing]`, outside the specification set, and passes today. | `pacing()`, `inherit()` and `block_rest_until()` call none of the owner-written code, so this is the one part of the driver that can be executed now. The other 25 driver tests still fail on the stubs. |
+| 51 | One test of the pacing hand-over is tagged `[pacing]`, outside the specification set, and passes today. | `pacing()`, `inherit()` and `block_rest_until()` call no owner-written function, so this is the one part of the driver that can be executed now. Building a driver does run the owner's placeholder constructors, which are empty. The other 25 driver tests still fail on the stubs. |
 | 52 | The sentence in `tests/conformance/README.md` about which host the public-endpoint checks may use was removed, and 45's list of Phase 0 mentions was completed. | The reviewer read that sentence as the one remaining pointer toward another host from a blocked location. PLAN.md's answer stands: a different exchange in the config. |
+
+A sixth fresh subagent reviewed 48 to 52. It found no broken constraint, no bug and no wrong
+test, and asked for the tightening below.
+
+| # | Decision | Reason |
+|---|---|---|
+| 53 | Taking over pacing never loosens a limit: each of the four ends up the stricter of the two. The hand-over test in the specification now sends "disconnected" before "connected", as a real switch does. | `inherit()` overwrote two of the four, which was harmless on the one path that calls it and untrue of the test's own comment. The inherited wait survives a switch only because a new driver stays INITIALIZING when told the connection is lost; the test now covers that order of events. |
+| 54 | A match rate from before the last resync keeps the label "before resync" after the feed stops; "at the end" is used only for a rate measured on the last book. Entries 49 and 51 and the stopped-feed text in DESIGN.md were narrowed to what the code does. | "At the end" on a rate from an earlier book would read as a statement about the last one, which was never compared. The trade tape is not dimmed on a stopped feed and the two docs said more than that. |
 
 ### Additions the brief did not ask for
 
