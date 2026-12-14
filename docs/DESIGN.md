@@ -406,8 +406,10 @@ logged in [DECISIONS.md](DECISIONS.md).
   rate-limit pause, a retry wait in progress, how long the next wait will be, and when the
   last requested resync was carried out. A rate-limit answer to a request made before the
   switch still counts. With nothing failing, the most the keys can cause is 12 switches and
-  6 resyncs a minute, 4500 of the 6000. While a snapshot request is being held back and
-  there is no other notice to show, the view's notice says so.
+  6 resyncs a minute, 4500 of the 6000. While the snapshot a sync needs is being held back
+  (the stream is connected, the book is not yet trusted) and there is no other notice to
+  show, the view's notice says so. A reconcile request held back on a trusted book shows
+  nothing.
 - **The viewer believes a view only when everything agrees.** A book is drawn as live when
   the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
   STOPPED badge in place of its last state, and its last match rate, counters and clock
