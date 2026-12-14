@@ -400,12 +400,16 @@ logged in [DECISIONS.md](DECISIONS.md).
 - **Requests to the exchange are paced by the driver.** A sync snapshot that fails or cannot
   be used is retried after 1 s, then 2 s, 4 s and so on up to 60 s, and a sync resets the
   wait. A resync asked for with `r` is ignored within 10 s of the last one, and a symbol
-  switch within 1 s of the last. A `limit=5000` snapshot costs 250 of the 6000 request
-  weight a minute allows; a fixed one-second retry would spend 15000.
+  switch within 5 s of the last. A `limit=5000` snapshot costs 250 of the 6000 request
+  weight a minute allows; a fixed one-second retry would spend 15000. A symbol switch
+  replaces the driver, so the old driver hands its pacing (a rate-limit pause, a retry wait
+  that has grown) to the new one, and a rate-limit answer to a request made before the
+  switch still counts.
 - **The viewer believes a view only when everything agrees.** A book is drawn as live when
   the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
-  STOPPED badge in place of its last state. A match rate measured before the book was last
-  rebuilt is shown dimmed and marked "before resync".
+  STOPPED badge in place of its last state, and what it last knew (match rate, counters,
+  clock) stays on screen dimmed and labeled as old. A match rate measured before the book
+  was last rebuilt is shown dimmed and marked "before resync".
 - **A desync event is recorded once per loss of trust.** Trouble while the book is already
   untrusted is not a second one.
 - **Before the first sync, trouble leaves the state at INITIALIZING.** OUT_OF_SYNC and
@@ -464,6 +468,10 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
    quiet symbol the setting should be raised. Counting pings has the opposite fault: it
    never fires while the connection is up. `is_stalled()` only compares two times; what
    counts as a message is decided in `FeedDriver` and is a few lines to change.
+   One case the current choice does not catch: depth diffs stop while trades keep arriving.
+   Every trade changes the book, so that should not happen on a healthy stream, and counting
+   diffs alone would catch it. It was left as the brief words it ("no messages"); the
+   status line would show it only as checks that never align.
 6. **How deep the reference snapshot goes.** The ghost rule can only judge prices the
    reference covers. `reconcile.snapshot_limit` is 1000 (request weight 50); 5000 would
    cover far more of the book at weight 250 per check. Whether the exchange ever leaves a
@@ -474,7 +482,12 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
 8. **A gap inside the buffered diffs.** The snapshot's answer is specified (`TooOld`, see
    the decisions above). What `on_diff()` should answer for the diff that leaves the hole,
    while there is still no book, is not: the tests do not look at it, so the hole may be
-   noticed when the diff arrives or when the snapshot does.
+   noticed when the diff arrives or when the snapshot does. Two consequences. The test
+   does require `wants_snapshot()` to stay true after the refusal, so the diffs from the
+   hole onward have to be kept, as a gap keeps the diff that revealed it; an implementation
+   that empties its buffer there fails that line. And if `on_diff()` answers `Gap` for the
+   hole diff, the driver reports `GapDetected` from INITIALIZING or RESYNCING, which are
+   cells the state-machine tests leave blank.
 9. **Whether DEMO mode outlives the placeholder.** Once `BookSync` exists the replay could
    run through it, which would make the demo an honest offline mode. Or it can go.
 10. **Policy that sits in the driver and not in the verifier.** `FeedDriver` was written by

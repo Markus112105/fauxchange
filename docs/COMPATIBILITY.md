@@ -47,10 +47,6 @@ project is developed:
 If an exchange does not serve your location, configure one that does. This project does
 not document ways around a regional block.
 
-Two market-data-only hosts, `data-api.binance.vision` and `data-stream.binance.vision`, also
-answered from that address on that day. Nothing in the feed reads them, and they are not the
-default: they carry the data of the exchange that declined the location.
-
 **Docs baseline for the feed.** <https://docs.binance.us>, retrieved 2026-12-13, whose
 latest change-log entry is dated 2026-12-08. Each row was also exercised against the live
 service that day.
@@ -73,8 +69,8 @@ trade stream, and never sends a subscribe message: the streams are named in the 
 |---|---|
 | Request weight of `GET /api/v3/depth` by `limit`: 1 to 100 costs 5, 101 to 500 costs 25, 501 to 1000 costs 50, 1001 to 5000 costs 250 | One `limit=5000` snapshot per sync (250). One `limit=1000` snapshot per reconcile interval: 50 every 10 seconds by default, 300 a minute. |
 | `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. A config with a shorter interval or a larger limit is not checked against it. |
-| HTTP 429 when a rate limit is broken, 418 when the address is banned; both carry `Retry-After` in seconds | No REST request is sent until `Retry-After` has passed, or for 60 seconds when the header is missing. |
-| The server pings every 20 seconds and disconnects a client that sends no pong within a minute | Pongs are sent automatically. The viewer treats any frame, pings included, as a sign of life when judging a stalled stream. |
+| HTTP 429 when a rate limit is broken, 418 when the address is banned; both carry `Retry-After` in seconds | No REST request is sent until `Retry-After` has passed, or for 60 seconds when the header is missing. The pause is kept when the viewer switches symbol. |
+| The server pings every 20 seconds and disconnects a client that sends no pong within a minute | Pongs are sent automatically. Pings are not taken as a sign of life: the stall check looks only at depth diffs and trades. |
 | A connection lasts at most 24 hours | The disconnect is handled like any other: reconnect with backoff, then a full resync. |
 | 5 incoming messages per second per connection; 1024 streams per connection | The feed sends only pongs and uses two streams. |
 | Snapshots hold at most 5000 levels a side, "so you won't know the quantities for levels outside the initial snapshot unless they change" | Reconciliation compares only prices the reference snapshot covers. |
@@ -194,7 +190,8 @@ status is `UNVERIFIED` until the conformance scripts have run.
 
 Items that could not be confirmed from the docs or from a live response. Where an item
 affects a particular piece of code or a test, that place is marked `UNVERIFIED` and named in
-brackets. Items 11 to 13 are about the service as a whole and have no single place to mark.
+brackets. Items 5, 6 and 11 to 13 are about the service as a whole and have no single
+place to mark.
 
 1. **Unknown paths.** fauxchange returns `404` with a small HTML body. That is what
    `data-api.binance.vision` does. The main host, `api.binance.com`, could not be reached
@@ -249,8 +246,9 @@ and to fauxchange and compare the response shapes (keys and types, not values). 
 yet.
 
 The Testnet (`testnet.binance.vision`) returns HTTP 451 from the development machine, so
-those scripts could not be run there today. The market-data-only host
-`data-api.binance.vision` is reachable and serves the public endpoints.
+those scripts could not be run there today. How that check gets done from a location the
+Testnet does not serve is the owner's decision; this project does not document ways around
+a regional block.
 
 ## Deliberate differences
 

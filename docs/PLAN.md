@@ -104,7 +104,7 @@ Checked by running them, with no automated test: the viewer's frame loop and key
 
 Written, never run (it calls the owner-written code, so it cannot run until that exists):
 
-- [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 23
+- [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 24
       tests are in the failing set, and its logic has been checked by reading only.
 - [ ] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
       the driver. It compiles; it has no automated test and has never executed.
@@ -155,10 +155,8 @@ green without needing the next.
   `wss://stream.binance.com` answers 451 to the WebSocket handshake on ports 9443 and 443.
   `https://api.binance.us` answers 200, and `wss://stream.binance.us:9443` connects and
   delivers depth diffs and trades. The default config points at binance.us.
-- Also probed that day: the market-data-only hosts `data-api.binance.vision` and
-  `data-stream.binance.vision` answered. They were not chosen and nothing reads them. They
-  carry the data of the exchange that declined this location, and whether using them from
-  here is within that exchange's terms is the owner's call, not something to assume.
+- Other hosts were probed that day as well. They are listed once, for the owner, in
+  [DECISIONS.md](DECISIONS.md), entry 1. Nothing reads them.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
   `ubuntu:24.04` container) had no warnings and all 159 must-pass tests passed at commit
   `1b10018`, which includes the review fixes. The feed and engine specifications failed
@@ -263,10 +261,7 @@ documented exceptions.
   OpenSSL 3 and 4.
 - The Spot Testnet is unreachable from the development machine (HTTP 451), so the
   conformance scripts for signed endpoints cannot be run from there. No way around the
-  block is to be used; how that check gets done is open and is the owner's decision. The
-  market-data-only host `https://data-api.binance.vision` answered public requests from the
-  same machine; whether to rely on it from a location the main API declines is the owner's
-  call as well.
+  block is to be used; how that check gets done is open and is the owner's decision.
 
 ---
 
