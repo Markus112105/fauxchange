@@ -106,8 +106,9 @@ Written, never run (it calls the owner-written code, so it cannot run until that
 
 - [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 25
       tests are in the failing set, and its logic has been checked by reading only. The one
-      exception is the hand-over of request pacing from one driver to the next, which calls
-      none of the owner-written code and has a test that passes today (tag `[pacing]`).
+      exception is the hand-over of request pacing from one driver to the next: it calls no
+      owner-written function (building a driver runs the owner's placeholder constructors,
+      which are empty) and has a test that passes today (tag `[pacing]`).
 - [ ] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
       the driver. It compiles; it has no automated test and has never executed.
 

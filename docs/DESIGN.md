@@ -406,15 +406,16 @@ logged in [DECISIONS.md](DECISIONS.md).
   rate-limit pause, a retry wait in progress, how long the next wait will be, and when the
   last requested resync was carried out. A rate-limit answer to a request made before the
   switch still counts. With nothing failing, the most the keys can cause is 12 switches and
-  6 resyncs a minute, 4500 of the 6000. While a snapshot request is being held back, the
-  view's notice says so.
+  6 resyncs a minute, 4500 of the 6000. While a snapshot request is being held back and
+  there is no other notice to show, the view's notice says so.
 - **The viewer believes a view only when everything agrees.** A book is drawn as live when
   the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
-  STOPPED badge in place of its last state, and what it last knew stays on screen dimmed.
-  The match rate and the message rate say "at the end", the clock says "last update", and
-  ages are counted back from that time ("4s earlier"), because the view no longer moves and
-  "ago" would stop being true. A match rate measured before the book
-  was last rebuilt is shown dimmed and marked "before resync".
+  STOPPED badge in place of its last state, and its last match rate, counters and clock
+  stay on screen dimmed. The match rate and the message rate say "at the end", the clock
+  says "last update", and ages are counted back from that time ("4s earlier"), because the
+  view no longer moves and "ago" would stop being true. The trade tape is left as it is:
+  each trade carries its own time. A match rate measured before the book was last rebuilt
+  is shown dimmed and marked "before resync", on a running feed and on a stopped one.
 - **A desync event is recorded once per loss of trust.** Trouble while the book is already
   untrusted is not a second one.
 - **Before the first sync, trouble leaves the state at INITIALIZING.** OUT_OF_SYNC and
