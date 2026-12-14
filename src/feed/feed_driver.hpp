@@ -4,9 +4,14 @@
 //
 // It is given what happened (a diff arrived, a snapshot arrived, the connection dropped,
 // time passed) and decides what to do next, by calling BookSync and the verifier and acting
-// on what they return. It holds no logic of its own about order books: every decision about
-// the book, its trustworthiness, or how it compares with the exchange is made by a function
-// in src/feed/book_sync or src/feed/verifier.
+// on what they return. It applies no diff and compares no level itself: what a diff does to
+// the book, whether the book may be trusted, and how it compares with the exchange are
+// answered by functions in src/feed/book_sync and src/feed/verifier.
+//
+// It is not free of policy, though. When to ask for a snapshot and how often, when ghost
+// levels are erased, what counts as one desync, what happens to a reference that never
+// lines up, and what counts as a message for the stall check are decided here. See
+// docs/DESIGN.md, "Open questions for the feed", item 10.
 //
 // It does no I/O and reads no clock. Time is passed in with every call, and anything that
 // needs the network is returned as a DriverActions for the caller (LiveFeed) to carry out.
@@ -76,7 +81,23 @@ class FeedDriver {
   /// Samples and desync events kept in the rolling history.
   static constexpr std::size_t kHistoryCapacity = 120;
 
+  /// What a driver has learned about pacing its REST requests. It concerns the address the
+  /// requests come from, not the symbol being followed, so when a driver is replaced (a
+  /// symbol switch) its pacing is handed to the new one with inherit().
+  struct Pacing {
+    /// The exchange asked to be left alone until then. Zero when it has not.
+    Timestamp rest_blocked_until;
+    /// How long the next failed sync snapshot waits before its retry.
+    Duration retry_delay = kSnapshotRetryDelay;
+  };
+
   FeedDriver(const FeedConfig& config, std::string symbol);
+
+  [[nodiscard]] Pacing pacing() const noexcept { return {rest_blocked_until_, retry_delay_}; }
+  /// Takes over another driver's pacing. Call before the first event.
+  void inherit(const Pacing& previous) noexcept;
+  /// Stays away from the REST API until `until`, or until its own limit if that is later.
+  void block_rest_until(Timestamp until) noexcept;
 
   // --- What happened -----------------------------------------------------------------
 

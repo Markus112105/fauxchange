@@ -65,6 +65,15 @@ void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
       SnapshotRequest{*sync_request_, SnapshotPurpose::Sync, config_.sync_snapshot_limit});
 }
 
+void FeedDriver::inherit(const Pacing& previous) noexcept {
+  block_rest_until(previous.rest_blocked_until);
+  retry_delay_ = previous.retry_delay;
+}
+
+void FeedDriver::block_rest_until(Timestamp until) noexcept {
+  if (rest_blocked_until_ < until) rest_blocked_until_ = until;
+}
+
 // Schedules the next sync snapshot request after one that did not produce a book. The wait
 // doubles each time this happens in a row.
 void FeedDriver::retry_sync_later(Timestamp at) {
@@ -223,7 +232,7 @@ DriverActions FeedDriver::on_snapshot_failed(std::uint64_t request_id, std::stri
                                              Timestamp at) {
   if (rate_limited) {
     // The exchange said to stay away. Nothing is asked of the REST API until then.
-    rest_blocked_until_ = at + (retry_after > Duration::zero() ? retry_after : kRateLimitPause);
+    block_rest_until(at + (retry_after > Duration::zero() ? retry_after : kRateLimitPause));
   }
   if (sync_request_ == request_id) {
     sync_request_.reset();

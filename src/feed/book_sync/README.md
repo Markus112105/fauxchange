@@ -45,7 +45,8 @@ Two details the documented procedure is not consistent about, described in
 - a diff whose final update ID equals the book's update ID. The test accepts either
   `Applied` or `Stale`;
 - a snapshot whose `lastUpdateId` is exactly one less than the first buffered diff's first
-  update ID. No test covers this case.
+  update ID. No test puts a book in this position, provided the diffs after a hole are kept
+  (see open question 8 in `docs/DESIGN.md`).
 
 ## Decided for you, and yours to reverse
 

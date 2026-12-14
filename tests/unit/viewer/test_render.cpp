@@ -449,6 +449,29 @@ TEST_CASE("render: a stopped feed says so and why", "[viewer][render]") {
   CHECK_FALSE(frame.contains("SYNCED"));
 }
 
+TEST_CASE("render: what a stopped feed last knew is shown as old", "[viewer][render]") {
+  // The view is frozen at the moment the feed stopped. Its numbers are kept on screen, as
+  // the last thing known, and none of them is drawn as current.
+  FeedView view = synced_view();
+  view.trustworthy = false;
+  view.stopped = true;
+  view.notice = "the feed thread stopped";
+  view.match = MatchRate{100, 100, 20, kNow + (-std::chrono::seconds(4)), true};
+  view.messages_per_second = 12.0;
+  view.reconnects = 3;
+
+  const Frame frame = draw(view, ui_state());
+  INFO(frame.all());
+
+  CHECK(frame.contains("match bid 100% ask 100% (top 20, before the feed stopped)"));
+  CHECK(frame.cell_at("match bid").dim);
+  CHECK(frame.cell_at("reconciled 4s ago").dim);
+  CHECK(frame.contains("12 msg/s at the end"));
+  CHECK(frame.cell_at("12 msg/s").dim);
+  CHECK(frame.cell_at("reconnects 3").dim);
+  CHECK(frame.contains("last update 21:41:00 UTC"));
+}
+
 TEST_CASE("render: a match rate measured before a resync is shown as history", "[viewer][render]") {
   FeedView view = synced_view();
   view.match = MatchRate{85, 100, 20, kNow + (-std::chrono::seconds(12)), false, false};
@@ -477,7 +500,7 @@ TEST_CASE("render: reconciles that could not be lined up with the book are count
   SECTION("some, beside a measured rate") {
     view.match = MatchRate{100, 100, 20, kNow + (-std::chrono::seconds(3)), true};
     view.reconciles_misaligned = 1;
-    CHECK(draw(view, ui_state()).contains("reconciled 3s ago | 1 checks not aligned"));
+    CHECK(draw(view, ui_state()).contains("reconciled 3s ago | 1 check not aligned"));
   }
 }
 

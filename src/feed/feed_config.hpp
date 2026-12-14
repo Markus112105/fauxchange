@@ -41,7 +41,7 @@ struct ReconcileConfig {
 };
 
 struct InvariantConfig {
-  /// The stream counts as stalled after this long without a frame.
+  /// The stream counts as stalled after this long without a depth diff or a trade.
   std::chrono::seconds stall_after{30};
   /// More levels than this on one side counts as unbounded growth.
   std::size_t max_levels_per_side = 20000;

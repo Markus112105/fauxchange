@@ -97,7 +97,9 @@ Element match_rate(const feed::FeedView& view, const UiState& ui) {
   const std::string numbers = "match bid " + percent(match.bid_percent) + " ask " +
                               percent(match.ask_percent) + " (top " +
                               std::to_string(match.compare_levels);
-  // A rate measured on a book that has since been rebuilt is history, and is shown as such.
+  // A rate measured on a book that has since been rebuilt, or by a feed that has since
+  // stopped, is history, and is shown as such.
+  if (view.stopped) return text(numbers + ", before the feed stopped)") | dim;
   if (!match.of_current_book) return text(numbers + ", before resync)") | dim;
   Element element = text(numbers + ")");
   return match.passed ? element : element | color(Color::Red) | bold;
@@ -109,7 +111,8 @@ std::string reconciled(const feed::FeedView& view) {
   // Checks that were attempted and could not be lined up with the book. Without this a
   // book that is never compared would look the same as one nobody tried to compare.
   if (view.reconciles_misaligned > 0) {
-    text += " | " + std::to_string(view.reconciles_misaligned) + " checks not aligned";
+    text += " | " + std::to_string(view.reconciles_misaligned) +
+            (view.reconciles_misaligned == 1 ? " check" : " checks") + " not aligned";
   }
   return text;
 }
@@ -125,7 +128,9 @@ Element status_bar(const feed::FeedView& view, const UiState& ui) {
       state_badge(view),
       text("  "),
       match_rate(view, ui),
-      text(" | " + reconciled(view)) | cut_first,
+      // Once the feed has stopped this line no longer changes, and is drawn as old.
+      (view.stopped ? text(" | " + reconciled(view)) | dim : text(" | " + reconciled(view))) |
+          cut_first,
   });
 }
 
@@ -139,10 +144,15 @@ Element detail_line(const feed::FeedView& view, const UiState& ui) {
     if (!view.notice.empty()) line += " | " + view.notice;
     return text(line) | dim;
   }
-  Elements parts = {
-      text(" " + format_rate(view.messages_per_second) + " msg/s"),
-      text(" | reconnects " + std::to_string(view.reconnects)),
-  };
+  Elements parts;
+  if (view.stopped) {
+    // The counters froze when the feed stopped. They are kept, as what was last known.
+    parts.push_back(text(" " + format_rate(view.messages_per_second) + " msg/s at the end") | dim);
+    parts.push_back(text(" | reconnects " + std::to_string(view.reconnects)) | dim);
+  } else {
+    parts.push_back(text(" " + format_rate(view.messages_per_second) + " msg/s"));
+    parts.push_back(text(" | reconnects " + std::to_string(view.reconnects)));
+  }
   if (!view.connected) parts.push_back(text(" | not connected") | color(Color::Red));
   if (view.parse_errors > 0) {
     parts.push_back(text(" | unparsed messages " + std::to_string(view.parse_errors)) |
@@ -312,8 +322,12 @@ Element header(const feed::FeedView& view, const UiState& ui) {
       text(" fauxchange viewer ") | bold,
       text(" " + view.symbol + " @ " + view.exchange + " "),
       filler(),
-      // In the demo the clock is the recording's, not the wall's.
-      text((ui.demo ? "recorded " : "") + format_clock(view.as_of) + " UTC "),
+      // In the demo the clock is the recording's, not the wall's. A stopped feed's clock
+      // is the time of its last view.
+      text((ui.demo        ? "recorded "
+            : view.stopped ? "last update "
+                           : "") +
+           format_clock(view.as_of) + " UTC "),
   };
   if (ui.demo) {
     parts.push_back(text(" DEMO ") | bold | color(Color::Black) | bgcolor(Color::Yellow));

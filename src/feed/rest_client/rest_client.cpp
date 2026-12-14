@@ -80,12 +80,14 @@ RestClient::RestClient(asio::io_context& io, const Clock& clock, RestClientConfi
 
 void RestClient::async_get(std::string target, std::function<void(HttpResult)> done) {
   asio::co_spawn(state_->io, State::fetch(state_, std::move(target)),
-                 [done = std::move(done)](const std::exception_ptr& failure, HttpResult result) {
+                 [done = std::move(done), state = state_](const std::exception_ptr& failure,
+                                                          HttpResult result) {
                    // fetch() reports every failure through the result; an exception here
                    // would be a bug in it, and must still not be lost silently.
                    if (failure) {
                      result = HttpResult{};
                      result.error = "internal error in the REST client";
+                     result.received_at = state->clock.now();
                    }
                    if (done) done(std::move(result));
                  });
