@@ -402,13 +402,18 @@ logged in [DECISIONS.md](DECISIONS.md).
   wait. A resync asked for with `r` is ignored within 10 s of the last one, and a symbol
   switch within 5 s of the last. A `limit=5000` snapshot costs 250 of the 6000 request
   weight a minute allows; a fixed one-second retry would spend 15000. A symbol switch
-  replaces the driver, so the old driver hands its pacing (a rate-limit pause, a retry wait
-  that has grown) to the new one, and a rate-limit answer to a request made before the
-  switch still counts.
+  replaces the driver, so the old driver hands all of its pacing to the new one: a
+  rate-limit pause, a retry wait in progress, how long the next wait will be, and when the
+  last requested resync was carried out. A rate-limit answer to a request made before the
+  switch still counts. With nothing failing, the most the keys can cause is 12 switches and
+  6 resyncs a minute, 4500 of the 6000. While a snapshot request is being held back, the
+  view's notice says so.
 - **The viewer believes a view only when everything agrees.** A book is drawn as live when
   the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
-  STOPPED badge in place of its last state, and what it last knew (match rate, counters,
-  clock) stays on screen dimmed and labeled as old. A match rate measured before the book
+  STOPPED badge in place of its last state, and what it last knew stays on screen dimmed.
+  The match rate and the message rate say "at the end", the clock says "last update", and
+  ages are counted back from that time ("4s earlier"), because the view no longer moves and
+  "ago" would stop being true. A match rate measured before the book
   was last rebuilt is shown dimmed and marked "before resync".
 - **A desync event is recorded once per loss of trust.** Trouble while the book is already
   untrusted is not a second one.

@@ -89,9 +89,21 @@ driver tests that cannot be run and judged that they would pass, and found one b
 | # | Decision | Reason |
 |---|---|---|
 | 44 | Pacing survives a symbol switch: the old driver hands its rate-limit pause and its grown retry wait to the new one, a rate-limit answer to a request made before the switch still counts, and a symbol switch is acted on at most once every 5 s. | The second review found that a switch replaced the driver and with it everything 30 had added, so a held-down `s` could send a full snapshot per second and a 429 could be forgotten. `LiveFeed` has no automated test; this was checked by reading. |
-| 45 | The other hosts probed during the reachability check are named in entry 1 and nowhere else. A first version of these fixes had put them in PLAN.md and COMPATIBILITY.md too. | One reviewer asked for the probes to be disclosed; the next read naming those hosts in the docs as close to documenting a way around a block. One mention, in the log written for the owner, is the middle. Phase 0's record of where its ping and time facts were checked (COMPATIBILITY.md, "Verified behavior", and two comments in `src/api/rest/router.cpp`) is left as it was, as a record of what was done. |
+| 45 | The other hosts probed during the reachability check are named in entry 1 and nowhere else. A first version of these fixes had put them in PLAN.md and COMPATIBILITY.md too. | One reviewer asked for the probes to be disclosed; the next read naming those hosts in the docs as close to documenting a way around a block. One mention, in the log written for the owner, is the middle. Phase 0's record of where its ping and time facts were checked (COMPATIBILITY.md, "Verified behavior" and items 1 and 2 under "Unverified", and two comments in `src/api/rest/router.cpp`) is left as it was, as a record of what was done. |
 | 46 | A stopped feed's last match rate, counters and clock are dimmed and labeled as old. | Same reason as 33: after the feed has stopped, nothing on the screen is current. |
 | 47 | The stall check still counts trades as well as depth diffs. | The second review pointed out that diffs could stop while trades continue. Counting diffs alone would catch that, but the brief says "no messages", so it is written up as part of open question 5 and left for the owner. |
+
+A fifth fresh subagent reviewed the fixes above (44 to 47). It found no broken constraint, no
+bug and no wrong test; it found that 44 was incomplete and that two entries here said more
+than the code did.
+
+| # | Decision | Reason |
+|---|---|---|
+| 48 | All of a driver's pacing is handed on at a symbol switch: the rate-limit pause, a retry wait in progress, the length of the next wait, and the time of the last requested resync. | 44 handed on only the first and third. A retry wait in progress ended at the switch, and the 10 s spacing of `r` started again, so `s` and `r` pressed in turn could reach the whole request weight. One limit is left as it was: `r`, at most once every 10 s, starts a sync at once even during a retry wait. |
+| 49 | While a snapshot request is being held back, the view's notice says so ("waiting: the exchange asked for a pause in requests", "waiting before asking for a snapshot again"). | A pause inherited at a switch left the new symbol at INITIALIZING with no reason on screen. |
+| 50 | On a stopped feed's screen ages count back from the last update ("4s earlier"); the clock and an absent match rate are dimmed like the rest; "before the feed stopped" became "at the end". | The view is frozen, so "ago" stopped being true as soon as the feed stopped, and the longer label pushed the status line past 80 columns. This corrects 46: the clock was labeled and not dimmed, and the reconnect count is dimmed and has no label of its own. |
+| 51 | One test of the pacing hand-over is tagged `[pacing]`, outside the specification set, and passes today. | `pacing()`, `inherit()` and `block_rest_until()` call none of the owner-written code, so this is the one part of the driver that can be executed now. The other 25 driver tests still fail on the stubs. |
+| 52 | The sentence in `tests/conformance/README.md` about which host the public-endpoint checks may use was removed, and 45's list of Phase 0 mentions was completed. | The reviewer read that sentence as the one remaining pointer toward another host from a blocked location. PLAN.md's answer stands: a different exchange in the config. |
 
 ### Additions the brief did not ask for
 
