@@ -161,9 +161,16 @@ green without needing the next.
 - Other hosts were probed that day as well. They are listed once, for the owner, in
   [DECISIONS.md](DECISIONS.md), entry 1. Nothing reads them.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
-  `ubuntu:24.04` container) had no warnings and all 160 must-pass tests passed at commit
-  `17b3175`, which has every code change made after the two reviews. The feed and engine
-  specifications failed there as they do on macOS.
+  `ubuntu:24.04` container) had no warnings and all 161 must-pass tests passed at commit
+  `002c1d2`, which has every change made under `src`. The feed and engine specifications
+  failed there as they do on macOS. One commit to code came after it, `c22e018`: it adds
+  assertions to two tests and was built and run on macOS only (Release, and with ASan and
+  UBSan).
+- One macOS run of the must-pass tests reported one failure out of 161. The machine had
+  gone to sleep for about nine minutes in the middle of that run, and the name of the test
+  was not captured. The same code passed all 161 in the runs before and after it. Which
+  test it was is not known; the tests that wait on real time (the feed clients' loopback
+  tests) are the likely ones.
 - Docs baseline for the feed: `https://docs.binance.us`, retrieved 2026-12-13 (latest
   change-log entry 2026-12-08). The GitHub copy of those docs was last updated in 2024 and
   was not used.
