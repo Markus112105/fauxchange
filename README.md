@@ -32,7 +32,7 @@ What works today:
 - **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and seven hand-written
   scenarios (a snapshot that is too old, a gap, duplicates, and so on).
 - **The specification of the missing logic.** 76 tests that say what book sync and the
-  verifier must do, and 23 more for the glue that calls them. They compile, and each fails
+  verifier must do, and 24 more for the glue that calls them. They compile, and each fails
   with a `TODO(phase-V)` message.
 
 What does not work yet:
@@ -67,7 +67,7 @@ cmake --build build --parallel
 |---|---|
 | `q` | quit |
 | `+` / `-` | more or fewer depth levels |
-| `s` | switch to the next configured symbol (live mode; at most once a second) |
+| `s` | switch to the next configured symbol (live mode; at most once every 5 seconds) |
 | `r` | force a resync (live mode acts on it at most once every 10 seconds) |
 
 The size bars beside the ladder need a terminal wider than 80 columns.
