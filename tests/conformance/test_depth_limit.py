@@ -4,8 +4,9 @@ Expected levels come from the procedure of `tickets/0001-depth/design.md`, secti
 (`depth_spec.py`), and from the rows section 6.5 writes out (`depth_spec_tables.py`).
 
 Most tests here need a seeded book and carry `waits_for_engine`. The tests named
-`extra_evidence` run on a server without a book and pass without the owner's code; design
-section 6.7 says what they show and that they are not the criterion.
+`extra_evidence` run on a server without a book and pass without `OrderBook::add()` and
+`OrderBook::depth()`; design section 6.7 says what they show and that they are not the
+criterion.
 """
 
 from __future__ import annotations
