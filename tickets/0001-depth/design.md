@@ -4,6 +4,9 @@
 (the evening of 2026-12-27 where the owner is) and with the same words answered the three
 questions of section 9. The three answers are recorded there.
 
+**Correction after the approval (2026-12-28).** U-18, how a `limit` written with leading
+zeros is read, was added to section 10 as a correction of that list. No behavior changed.
+
 Written 2026-12-27 by `architect`, for `tickets/0001-depth/ticket.md` as approved by the owner
 that day (commit `1a0e987`). The companion file is `openapi.yaml` in this directory. Where the
 two disagree, or where a written-out value in section 6.5 disagrees with the procedure in
@@ -498,7 +501,7 @@ matches no configured symbol, and a limit value with a `+` is not all digits.
 | `100` | 200, the same body as without `limit` |
 | `7500` | 200, `depth(7500)` |
 | `7501`, `10000`, `18446744073709551616`, a 1 followed by 29 zeros, 1000 digits | 200, the same body as `7500` |
-| `007`, `0100` | 200, as `7` and `100`: leading zeros do not change the value |
+| `007`, `0100` | 200, as `7` and `100`: leading zeros do not change the value (U-18) |
 | `0`, `00`, `000` | E-4 |
 | `-1`, `-0`, `+5`, `%2B5` | E-4 |
 | `abc`, `1.5`, `1e3`, `0x10`, `5a`, `1,000`, `١٢` (digits that are not ASCII) | E-4 |
@@ -1191,7 +1194,7 @@ paragraph is not rewritten (Q-2), and the rest of it is still true after the cha
   table names the Testnet comparison where it now says "conformance scripts" (AC-45).
 - "Verified behavior": the rows of 1.3 whose standing is "documented", each with its page
   and section.
-- "Unverified": one new item for each of U-1 to U-17, each naming the code it is marked at,
+- "Unverified": one new item for each of U-1 to U-18, each naming the code it is marked at,
   appended after item 13 so that no existing number changes. U-11 is the case of item 5
   ("HTTP status per error code") for this endpoint: item 5 points to it. Item 4 (`-1112` and
   a MARKET order) gets a pointer to the new item for U-17. The sentence that says which
@@ -1452,6 +1455,7 @@ recorded to settle any of them.
 | U-15 | A parameter sent twice. The text "Duplicate values for a parameter detected." is in `errors.md` under -1101; nothing says which request returns it. | 400, -1101, that text, when `symbol` or `limit` occurs twice. | The docs have a message for exactly this. Picking the first or the last value silently would be a guess that hides a client's mistake. | none directly; 5.1 |
 | U-16 | The type and range of `lastUpdateId`. The examples show bare numbers, the largest 2731179239. | A JSON integer from the config, from 1 to 9007199254740991. | Every JSON reader represents that range exactly. Its meaning stays open (Q-5; `docs/DESIGN.md`, open decision 7). | AC-3 |
 | U-17 | What `GET /api/v3/depth` answers for a listed symbol whose book holds nothing. `-1112 NO_DEPTH`, "No orders on book for symbol.", exists; nothing says which request returns it. | For a configured symbol on a server without `seeded_books`: 400, -1112, that text. | Of what the docs offer, this text describes the state. -1121 would call a configured symbol invalid. A 200 response with two empty arrays is shown nowhere in the docs, would need a `lastUpdateId` the server does not have without the key, and would have the API layer answer in the engine's place. The state is fauxchange's own: on the real exchange a listed symbol has a book. | AC-42 |
+| U-18 | How a `limit` written with leading zeros is read, such as `007` or `0100`. The docs give the type of `limit` as INT, with its default and maximum (F-4). The sections listed in 1.1 say nothing about the written form of an INT parameter; no separate search for this point was made. | It is read in base ten, and leading zeros do not change the value: `007` is 7 and `0100` is 100. The value then falls under the rule for that value, so `00` and `000` are zero (E-4, U-6). | A string of ASCII digits has one value in base ten, and reading it so needs no rule the docs do not give. Refusing it would mean inventing a rule about the written form. Reading it in another base would change the value without telling the client. | none directly; 5.2 |
 
 Kept as it is and not settled here: what the real API answers to another method on this path
 (`docs/COMPATIBILITY.md`, "Unverified", item 2; AC-30).
@@ -1461,6 +1465,7 @@ Kept as it is and not settled here: what the real API answers to another method 
 recording ever be decided: `GET /api/v3/depth` with no parameter (U-8, U-11, U-12);
 `symbol=` (U-8); `symbol=NOSUCHPAIR` (U-9); a listed symbol in lower case, `symbol=BTC-USDT`
 and `symbol=BTC%2FUSDT` (U-10); with a listed symbol, `limit=0`, `-1`, `abc`, `1.5`, an empty
-`limit`, `7501` and a 30-digit `limit` (U-5, U-6, U-7); no symbol with `limit=0` (U-13); a
+`limit`, `7501` and a 30-digit `limit` (U-5, U-6, U-7); with a listed symbol, `limit=007` and
+`limit=0100` (U-18); no symbol with `limit=0` (U-13); a
 listed symbol sent twice (U-15); a listed symbol with `foo=bar` (U-14); and the headers of a
 200 response (U-12). U-17 cannot be settled this way.
