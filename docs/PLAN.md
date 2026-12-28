@@ -65,7 +65,10 @@ fail with clear TODO messages.
   at commit `bbc11e7` (2026-12-11).
 - The Spot Testnet answers HTTP 451 ("restricted location") from the development machine.
   This affects the comparison against the Spot Testnet planned for Phase 2; see there. That
-  comparison is separate work from the offline black-box tests in `tests/conformance`.
+  comparison is separate work from `tests/conformance`, which is the place of the offline,
+  automated black-box tests written from a ticket and its spec (those of ticket 0001-depth
+  among them). The comparison is run by hand, it is not written yet, and it gets a
+  subdirectory of its own when it is written.
 
 ---
 
@@ -285,7 +288,9 @@ endpoints are clean or have documented exceptions.
 - The Spot Testnet is unreachable from the development machine (HTTP 451), so the
   comparison against the Testnet for signed endpoints cannot be run from there. No way
   around the block is to be used; how that check gets done is open and is the owner's
-  decision.
+  decision. The comparison is separate work from the offline, automated black-box tests,
+  whose place is `tests/conformance` (those of ticket 0001-depth among them): it is run by
+  hand, it is not written yet, and it gets a subdirectory of its own when it is written.
 
 **Findings (ticket 0001-depth: `GET /api/v3/depth`)**
 
