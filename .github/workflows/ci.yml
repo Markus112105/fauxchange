@@ -58,6 +58,21 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build -LE "engine|feedspec" --output-on-failure
 
+      # The 14 unit tests of ticket 0001-depth that go through OrderBook::add() and
+      # OrderBook::depth(). Their [engine] tag keeps them out of the step above. They pass
+      # since both methods were written (2026-12-28), so they are a required step here.
+      - name: Seeded depth tests
+        run: ./build/bin/unit_tests "[depth][engine]" --reporter compact
+
+      # Black-box tests: raw HTTP (tests/conformance) and the pinned client libraries
+      # (tests/compat). They start the server just built, on loopback, and never reach a
+      # real exchange (the conftest.py of each directory refuses any other address).
+      - name: Black-box tests
+        run: |
+          python3 -m venv tests/compat/.venv
+          tests/compat/.venv/bin/pip install --quiet -r tests/compat/requirements.txt
+          tests/compat/.venv/bin/python -m pytest tests/conformance tests/compat -q
+
       # The feed specification covers src/feed/book_sync and src/feed/verifier, which the
       # owner has not implemented yet, so this step is allowed to fail. When they are
       # written, delete continue-on-error (docs/PLAN.md, Phase V).
@@ -65,9 +80,10 @@ jobs:
         continue-on-error: true
         run: ./build/bin/unit_tests "[feedspec]" --reporter compact
 
-      # The engine tests specify Phase 1, which is not implemented yet, so this step is
-      # allowed to fail. When the engine is written, delete continue-on-error to make the
-      # specification a required check (docs/PLAN.md, Phase 1).
+      # The engine tests specify Phase 1. Of it only add() for a limit order that rests and
+      # depth() are written (2026-12-28), so this step is allowed to fail. When the engine is
+      # written, delete continue-on-error to make the specification a required check
+      # (docs/PLAN.md, Phase 1).
       - name: Engine specification (expected to fail until Phase 1)
         continue-on-error: true
         run: ./build/bin/unit_tests "[engine]" --reporter compact
