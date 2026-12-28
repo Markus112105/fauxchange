@@ -77,9 +77,12 @@ and read through the second. Until 2026-12-28 both were placeholders that threw
 symbol exited at start-up, so none of these tests could pass. That was the expected state.
 The tests were not skipped, weakened, or made to pass by other means, and no test asserts
 that such a server fails to start. Both methods were written on 2026-12-28. A seeded server
-starts now, and on macOS, on 2026-12-28, every test of this directory passed, the marked ones
-included; no run was made on Linux. The marker keeps its name, which the spec gives it
-(`design.md`, section 6.8), and marks the tests that need a server holding a seeded book.
+starts now. CI runs this directory and `tests/compat` on Linux and on macOS, each with a
+Release build and a sanitizer build, for every pull request and every push to `main`
+([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), step "Black-box tests"). The
+first run with that step, on 2026-12-28, passed in all four jobs, every test passing, the
+marked ones included. The marker keeps its name, which the spec gives it (`design.md`,
+section 6.8), and marks the tests that need a server holding a seeded book.
 
 What must pass today is the whole directory:
 
