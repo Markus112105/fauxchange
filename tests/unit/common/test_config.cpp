@@ -212,3 +212,217 @@ TEST_CASE("load_config reports a missing file", "[common][config]") {
   CHECK_THROWS_MATCHES(load_config("/nonexistent/fauxchange-config.jsonc"), ConfigError,
                        MessageMatches(ContainsSubstring("cannot open")));
 }
+
+// --- The `seeded_books` key (ticket 0001-depth; tickets/0001-depth/design.md, 5.5 and 6.3) ---
+//
+// These cases only parse. None of them builds a book.
+
+namespace {
+
+// The two symbols of the design's section 6.2, as every start-up input with symbols has them.
+const std::string kTwoSymbols = R"("symbols": [
+    {"symbol": "BTCUSDT", "base_asset": "BTC", "quote_asset": "USDT",
+     "tick_size": "0.01", "step_size": "0.00001"},
+    {"symbol": "ETHUSDT", "base_asset": "ETH", "quote_asset": "USDT",
+     "tick_size": "0.01", "step_size": "0.0001"}
+  ])";
+
+std::string seeded(const std::string& seeded_books_json) {
+  return R"({"seeded_books": )" + seeded_books_json + "}";
+}
+
+// A config with `seeded_books` and one symbol whose tick and step size are as given.
+std::string seeded_with_sizes(const std::string& tick_size, const std::string& step_size) {
+  return R"({"seeded_books": {"seed": 42, "last_update_id": 730214},
+             "symbols": [{"symbol": "BTCUSDT", "base_asset": "BTC", "quote_asset": "USDT",
+                          "tick_size": ")" +
+         tick_size + R"(", "step_size": ")" + step_size + R"("}]})";
+}
+
+}  // namespace
+
+TEST_CASE("the seeded example config in the repository loads and is start-up input A",
+          "[common][config][depth]") {
+  const std::filesystem::path path =
+      std::filesystem::path(FAUXCHANGE_SOURCE_DIR) / "config" / "fauxchange.seeded.example.jsonc";
+  const Config config = load_config(path);
+
+  CHECK(config.listen.host == "127.0.0.1");
+  CHECK(config.listen.rest_port == 8080);
+  CHECK(config.listen.ws_port == 8081);
+
+  // The order matters: the position of a symbol decides which book it gets.
+  REQUIRE(config.symbols.size() == 2);
+  CHECK(config.symbols[0].symbol == "BTCUSDT");
+  CHECK(config.symbols[0].base_asset == "BTC");
+  CHECK(config.symbols[0].quote_asset == "USDT");
+  CHECK(config.symbols[0].tick_size == *Price::parse("0.01"));
+  CHECK(config.symbols[0].step_size == *Quantity::parse("0.00001"));
+  CHECK(config.symbols[1].symbol == "ETHUSDT");
+  CHECK(config.symbols[1].base_asset == "ETH");
+  CHECK(config.symbols[1].quote_asset == "USDT");
+  CHECK(config.symbols[1].tick_size == *Price::parse("0.01"));
+  CHECK(config.symbols[1].step_size == *Quantity::parse("0.0001"));
+
+  // Nothing in the ticket reads accounts, and the file has none.
+  CHECK(config.accounts.empty());
+
+  REQUIRE(config.seeded_books.has_value());
+  CHECK(config.seeded_books->seed == 42);
+  CHECK(config.seeded_books->last_update_id == 730214);
+}
+
+TEST_CASE("a config without seeded_books carries no seed", "[common][config][depth]") {
+  CHECK_FALSE(parse_config("{}").seeded_books.has_value());
+  CHECK_FALSE(parse_config("{" + kTwoSymbols + "}").seeded_books.has_value());
+
+  // The plain example stays without a seed: the seed is opt-in.
+  const std::filesystem::path path =
+      std::filesystem::path(FAUXCHANGE_SOURCE_DIR) / "config" / "fauxchange.example.jsonc";
+  CHECK_FALSE(load_config(path).seeded_books.has_value());
+}
+
+TEST_CASE("seeded_books is accepted in every form the key allows", "[common][config][depth]") {
+  SECTION("with the two symbols, in either order of the keys") {
+    const Config after = parse_config(
+        "{" + kTwoSymbols + R"(, "seeded_books": {"seed": 42, "last_update_id": 730214}})");
+    REQUIRE(after.seeded_books.has_value());
+    CHECK(after.seeded_books->seed == 42);
+    CHECK(after.seeded_books->last_update_id == 730214);
+    CHECK(after.symbols.size() == 2);
+
+    const Config before = parse_config(
+        R"({"seeded_books": {"last_update_id": 730214, "seed": 271828}, )" + kTwoSymbols + "}");
+    REQUIRE(before.seeded_books.has_value());
+    CHECK(before.seeded_books->seed == 271828);
+    CHECK(before.seeded_books->last_update_id == 730214);
+    CHECK(before.symbols.size() == 2);
+  }
+
+  SECTION("without symbols, or with an empty symbols array: there is nothing to fill") {
+    const Config none = parse_config(seeded(R"({"seed": 42, "last_update_id": 730214})"));
+    REQUIRE(none.seeded_books.has_value());
+    CHECK(none.symbols.empty());
+
+    const Config empty =
+        parse_config(R"({"symbols": [], "seeded_books": {"seed": 42, "last_update_id": 730214}})");
+    REQUIRE(empty.seeded_books.has_value());
+    CHECK(empty.symbols.empty());
+  }
+
+  SECTION("the ends of both ranges") {
+    CHECK(parse_config(seeded(R"({"seed": 0, "last_update_id": 1})")).seeded_books ==
+          fauxchange::SeededBooksConfig{.seed = 0, .last_update_id = 1});
+    CHECK(parse_config(seeded(R"({"seed": 999999, "last_update_id": 9007199254740991})"))
+              .seeded_books ==
+          fauxchange::SeededBooksConfig{.seed = 999999, .last_update_id = 9007199254740991});
+  }
+
+  SECTION("comments are allowed inside it") {
+    const Config config = parse_config(R"({"seeded_books": {
+      "seed": 42,                // the seed
+      "last_update_id": 730214   /* the constant */
+    }})");
+    REQUIRE(config.seeded_books.has_value());
+    CHECK(config.seeded_books->seed == 42);
+  }
+
+  SECTION("a tick size and a step size of exactly 10000") {
+    const Config config = parse_config(seeded_with_sizes("10000", "10000"));
+    REQUIRE(config.symbols.size() == 1);
+    CHECK(config.symbols[0].tick_size == *Price::parse("10000"));
+    CHECK(config.symbols[0].step_size == *Quantity::parse("10000"));
+  }
+}
+
+TEST_CASE("a malformed seeded_books is rejected with the offending field named",
+          "[common][config][depth]") {
+  SECTION("it must be an object") {
+    for (const char* value : {"[]", "42", "\"42\"", "true", "null"}) {
+      check_rejected(seeded(value), "config: seeded_books: expected an object");
+    }
+  }
+
+  SECTION("no member besides seed and last_update_id") {
+    check_rejected(seeded(R"({"seed": 42, "last_update_id": 730214, "depth": 100})"),
+                   "config: seeded_books: unknown key \"depth\"");
+    check_rejected(seeded(R"({"sead": 42, "last_update_id": 730214})"),
+                   "config: seeded_books: unknown key \"sead\"");
+  }
+
+  SECTION("both members are required") {
+    check_rejected(seeded("{}"), "config: seeded_books.seed: missing");
+    check_rejected(seeded(R"({"last_update_id": 730214})"), "config: seeded_books.seed: missing");
+    check_rejected(seeded(R"({"seed": 42})"), "config: seeded_books.last_update_id: missing");
+  }
+
+  SECTION("seed must be a number written without a fraction and without an exponent") {
+    for (const char* value : {"\"42\"", "true", "false", "null", "1.0", "1e3", "42.5", "[42]", "{}",
+                              "99999999999999999999999999"}) {
+      check_rejected(seeded(std::string(R"({"seed": )") + value + R"(, "last_update_id": 730214})"),
+                     "config: seeded_books.seed: expected an integer");
+    }
+  }
+
+  SECTION("seed must be from 0 to 999999") {
+    for (const char* value :
+         {"-1", "1000000", "-999999", "18446744073709551615", "-9223372036854775808"}) {
+      check_rejected(seeded(std::string(R"({"seed": )") + value + R"(, "last_update_id": 730214})"),
+                     "config: seeded_books.seed: must be between 0 and 999999");
+    }
+  }
+
+  SECTION("last_update_id must be a number written without a fraction and without an exponent") {
+    for (const char* value : {"\"730214\"", "true", "false", "null", "1.0", "1e3", "730214.5",
+                              "[730214]", "{}", "99999999999999999999999999"}) {
+      check_rejected(seeded(std::string(R"({"seed": 42, "last_update_id": )") + value + "}"),
+                     "config: seeded_books.last_update_id: expected an integer");
+    }
+  }
+
+  SECTION("last_update_id must be from 1 to 9007199254740991") {
+    for (const char* value :
+         {"0", "-1", "9007199254740992", "18446744073709551615", "-9223372036854775808"}) {
+      check_rejected(seeded(std::string(R"({"seed": 42, "last_update_id": )") + value + "}"),
+                     "config: seeded_books.last_update_id: must be between 1 and 9007199254740991");
+    }
+  }
+}
+
+TEST_CASE("with seeded_books, a tick size or step size above 10000 is rejected",
+          "[common][config][depth]") {
+  SECTION("the symbol and the field are named") {
+    check_rejected(seeded_with_sizes("10000.00000001", "0.00001"),
+                   "config: symbols[0].tick_size: must be at most 10000");
+    check_rejected(seeded_with_sizes("0.01", "10000.00000001"),
+                   "config: symbols[0].step_size: must be at most 10000");
+    check_rejected(seeded_with_sizes("10001", "10001"), "config: symbols[0].tick_size");
+  }
+
+  SECTION("the position is the symbol's place in the array") {
+    check_rejected(R"({"seeded_books": {"seed": 42, "last_update_id": 730214}, "symbols": [
+        {"symbol": "BTCUSDT", "base_asset": "BTC", "quote_asset": "USDT",
+         "tick_size": "0.01", "step_size": "0.00001"},
+        {"symbol": "ETHUSDT", "base_asset": "ETH", "quote_asset": "USDT",
+         "tick_size": "0.01", "step_size": "20000"}]})",
+                   "config: symbols[1].step_size: must be at most 10000");
+  }
+
+  SECTION("the bound holds wherever the key stands in the file") {
+    check_rejected(R"({"symbols": [
+        {"symbol": "BTCUSDT", "base_asset": "BTC", "quote_asset": "USDT",
+         "tick_size": "50000", "step_size": "0.00001"}],
+        "seeded_books": {"seed": 42, "last_update_id": 730214}})",
+                   "config: symbols[0].tick_size: must be at most 10000");
+  }
+
+  SECTION("without seeded_books there is no such bound") {
+    const Config config = parse_config(
+        R"({"symbols": [{"symbol": "BTCUSDT", "base_asset": "BTC", "quote_asset": "USDT",
+                         "tick_size": "50000", "step_size": "20000"}]})");
+    REQUIRE(config.symbols.size() == 1);
+    CHECK(config.symbols[0].tick_size == *Price::parse("50000"));
+    CHECK(config.symbols[0].step_size == *Quantity::parse("20000"));
+    CHECK_FALSE(config.seeded_books.has_value());
+  }
+}

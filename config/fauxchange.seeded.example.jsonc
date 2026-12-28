@@ -1,0 +1,54 @@
+// Example fauxchange configuration with seeded order books, for GET /api/v3/depth.
+//
+// Start the server with it, from the repository root after a build:
+//   ./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc
+// and ask for a book:
+//   http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT
+//
+// What the server does with this file today: it exits with status 1 before it listens, and
+// its output says "OrderBook::add is not implemented yet". The books are filled through
+// OrderBook::add() and read through OrderBook::depth(), and the project owner has not
+// written those two methods yet (docs/PLAN.md, Phase 1). Once both exist, the command above
+// gives a server that answers the request above with BTCUSDT's book.
+//
+// Without the "seeded_books" key (see fauxchange.example.jsonc) the server starts and holds
+// no order book.
+//
+// Comments are allowed. Unknown keys are rejected, so a typo fails at startup.
+{
+  // Where the server listens. Keep it on the loopback interface: fauxchange has no TLS.
+  "listen": {
+    "host": "127.0.0.1",
+    "rest_port": 8080, // REST API, e.g. http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT
+    "ws_port": 8081    // WebSocket streams (reserved; not served until Phase 3)
+  },
+
+  // Tradable symbols. Their order matters for the seeded books: the first symbol gets a deep
+  // book (7700 bid levels and 7600 ask levels, more than the largest "limit" of 7500), every
+  // later symbol a small one (40 bid levels and 25 ask levels). Prices are whole multiples of
+  // tick_size and quantities whole multiples of step_size.
+  "symbols": [
+    {
+      "symbol": "BTCUSDT",
+      "base_asset": "BTC",
+      "quote_asset": "USDT",
+      "tick_size": "0.01",
+      "step_size": "0.00001"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "base_asset": "ETH",
+      "quote_asset": "USDT",
+      "tick_size": "0.01",
+      "step_size": "0.0001"
+    }
+  ],
+
+  // One order book per symbol above, built at start-up and never changed afterwards. The
+  // same file gives the same books on every run and on every platform; another seed gives
+  // other books. Both members are required, and both are plain integers.
+  "seeded_books": {
+    "seed": 42,                // 0 to 999999
+    "last_update_id": 730214   // 1 to 9007199254740991; reported as "lastUpdateId"
+  }
+}
