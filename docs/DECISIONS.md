@@ -126,3 +126,13 @@ Found by the review. Listed so the owner can strike any of them.
 | 41 | PLAN.md gained a non-goal ("No way around a regional block") and a "Findings (from Phase V)" block under Phase 4. | The first restates the brief. The second records what Phase V learned that the recorder will need. |
 | 42 | Viewer: a count of unparsed messages, a "FEED STOPPED" line, "last desync ... (N in all)", and a key hint in the footer. | Each reports something the feed already knows; none is one of the excluded features. |
 | 43 | `tools/capture` options `--snapshot-every` and `--snapshot-limit`; a `format` version in the fixture's meta line; `CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER` in the test build. | The first two were needed to record reference snapshots for the reconcile tests; the version lets the format change later; the last makes failed comparisons of optionals readable. |
+
+## Ticket 0001-depth
+
+`GET /api/v3/depth`, the first ticket run through the ticket workflow of `CLAUDE.md`. The
+owner approved its ticket and its spec; the owner's decisions are recorded in
+`tickets/0001-depth/ticket.md`, section 7, and `tickets/0001-depth/design.md`, section 9.
+
+| # | Decision | Reason |
+|---|---|---|
+| 56 | The behaviors of `GET /api/v3/depth` that the official docs do not settle were chosen in `tickets/0001-depth/design.md`, section 10 (U-1 to U-17), in the spec the owner approved. They are listed under "Unverified" in COMPATIBILITY.md, items 14 to 30, and marked `UNVERIFIED` at the code. | The docs give the response shape and the default and maximum `limit`. They do not say which error a bad request gets, with which HTTP status, or what a symbol without a book is answered, and the server has to answer something. No response was recorded to settle any of it. |
