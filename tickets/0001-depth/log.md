@@ -188,3 +188,17 @@ the owner, one line each, together with the spec, before the second approval.
    State at the end of the run: branch `ticket/0001-depth` holds the ticket, the spec, the
    implementation, the tests, both reviews and this log. It is not merged, and nothing was
    pushed. `main` is at `2885e5e`. The two worktrees and their branches still exist.
+12. On 2026-12-28 the owner asked for the suite to be run again and asked whether the
+   project should be compiled with g++. The orchestrator ran everything again at commit
+   `c842485`, on macOS. `OrderBook::add()` and `OrderBook::depth()` were still not written,
+   so the results are those of note 10: must-pass unit tests 197 of 197; label `engine` 59
+   of 59 and label `feedspec` 101 of 101 failing; black-box tests 295 passed, 360 failed,
+   none skipped, every one of the 360 on "OrderBook::add is not implemented yet".
+   It then built a second tree, `build-gcc/`, with Homebrew GCC 16.2.0, which was already
+   installed (on this machine the command `g++` is Apple clang). Release build with
+   `-Werror`: no warning and no error. Must-pass unit tests 197 of 197; labels `engine` and
+   `feedspec` failing as above; black-box tests against that binary (`FAUXCHANGE_BIN`): 295
+   passed, 360 failed, as above.
+   This is GCC on macOS. It is not a Linux run: nothing was built or run on Linux, and
+   AC-29 stays unproven. GCC 16 is also newer than the GCC of current Ubuntu releases, so
+   it does not show that an older GCC accepts the code.
