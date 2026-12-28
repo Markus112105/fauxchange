@@ -105,10 +105,15 @@ through ccxt's endpoint method, `public_get_depth`, as the ping and time tests g
 `public_get_ping` and `public_get_time`. That test and the python-binance one
 (`get_order_book`) need a seeded book. The server can build one since 2026-12-28, when the
 two engine methods the endpoint goes through were written (see the table below). Both tests
-(`tests/compat/test_depth_ccxt.py`, `tests/compat/test_depth_python_binance.py`) passed
-against such a server on macOS on 2026-12-28, with the library versions of the table above.
-That shows the two calls work against fauxchange. It compares nothing with the real
-exchange: what is marked `UNVERIFIED` for this endpoint stays `UNVERIFIED`.
+(`tests/compat/test_depth_ccxt.py`, `tests/compat/test_depth_python_binance.py`) pass
+against such a server, with the library versions of the table above. On 2026-12-28 they
+passed on the development machine (macOS) and in CI run 52357856163. That run has four jobs:
+Ubuntu 26.04 with GCC 15.2.0 and macOS with AppleClang 21, each as a Release and as a
+sanitizer build. Each job reported `655 passed` for `tests/conformance` and `tests/compat`
+together. CI runs both directories on every pull request and on every push to `main`
+(`.github/workflows/ci.yml`, step "Black-box tests"). That shows the two calls work against
+fauxchange. It compares nothing with the real exchange: what is marked `UNVERIFIED` for this
+endpoint stays `UNVERIFIED`.
 
 ## REST endpoints
 
@@ -117,7 +122,7 @@ exchange: what is marked `UNVERIFIED` for this endpoint stays `UNVERIFIED`.
 | `GET /api/v3/ping` | none | 0 | working | Returns `{}` |
 | `GET /api/v3/time` | none | 0 | working | Returns `{"serverTime": <ms>}` |
 | `GET /api/v3/exchangeInfo` | none | 2 | planned | |
-| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28, written by a coding agent at the owner's request. The ccxt and python-binance tests of the endpoint passed against a seeded server on macOS on 2026-12-28. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
+| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28, written by a coding agent at the owner's request. The ccxt and python-binance tests of the endpoint pass against a seeded server: on 2026-12-28 on the development machine (macOS) and in CI on Ubuntu 26.04 and on macOS (run 52357856163), and CI runs them on every pull request and on every push to `main`. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
 | `GET /api/v3/trades` | none | 2 | planned | |
 | `GET /api/v3/ticker/bookTicker` | none | 2 | planned | |
 | `POST /api/v3/order` | TRADE | 2 | planned | LIMIT and MARKET; GTC, IOC, FOK |

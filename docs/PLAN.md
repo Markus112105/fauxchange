@@ -290,9 +290,15 @@ Why: the owner chose this goal as the first ticket to run through the ticket wor
 The owner's request for this work asks to "run one ticket through it" and names this goal
 under "FIRST TICKET". The order of work is otherwise unchanged, and no other item of
 Phases 1 to 6 is opened by it. The endpoint depends on `OrderBook::add()` for orders that
-do not cross and on `OrderBook::depth()`. Both were the owner's to write; on 2026-12-28 the
-owner asked for them, and a coding agent wrote that part of the engine and no other (see
-Phase 1).
+do not cross and on `OrderBook::depth()`, which the owner writes.
+
+**What happened after that note (added by a coding agent on 2026-12-28; not part of the
+note).** The note above records the owner's decision of 2026-12-27 and stands as it was
+written. On 2026-12-28 the owner asked for the two methods it names, and a coding agent
+wrote that part of the engine and no other. So "which the owner writes" says what was
+decided on 2026-12-27, not who wrote the two methods. This is recorded in Phase 1 of this
+plan ("Already written, and not by the owner"), in `tickets/0001-depth/log.md`, note 15, and
+in [DECISIONS.md](DECISIONS.md), entry 66.
 
 **Done when:** unmodified ccxt and python-binance scripts can place, query, and cancel an
 order against localhost, and the diffs of the comparison against the Spot Testnet for these
