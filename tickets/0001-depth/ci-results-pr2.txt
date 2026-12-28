@@ -1,0 +1,104 @@
+CI run 52357856163: pull request 2, head commit 95c0d6b of ticket/0001-depth (GitHub merges it with main at ca653fa for the run), 2026-12-28.
+Workflow: .github/workflows/ci.yml as in that commit. Written by the orchestrator from 'gh run view'.
+
+JOB ubuntu-latest / Sanitizers: success
+   step Set up job: success
+   step Run actions/checkout@v7: success
+   step Install Boost and OpenSSL (Linux): success
+   step Install Boost and OpenSSL (macOS): skipped
+   step Configure: success
+   step Build: success
+   step Unit tests: success
+   step Seeded depth tests: success
+   step Black-box tests: success
+   step Feed specification (expected to fail until Phase V): success
+   step Engine specification (expected to fail until Phase 1): success
+   step Post Run actions/checkout@v7: success
+   step Complete job: success
+JOB macos-latest / Release: success
+   step Set up job: success
+   step Run actions/checkout@v7: success
+   step Install Boost and OpenSSL (Linux): skipped
+   step Install Boost and OpenSSL (macOS): success
+   step Configure: success
+   step Build: success
+   step Unit tests: success
+   step Seeded depth tests: success
+   step Black-box tests: success
+   step Feed specification (expected to fail until Phase V): success
+   step Engine specification (expected to fail until Phase 1): success
+   step Post Run actions/checkout@v7: success
+   step Complete job: success
+JOB ubuntu-latest / Release: success
+   step Set up job: success
+   step Run actions/checkout@v7: success
+   step Install Boost and OpenSSL (Linux): success
+   step Install Boost and OpenSSL (macOS): skipped
+   step Configure: success
+   step Build: success
+   step Unit tests: success
+   step Seeded depth tests: success
+   step Black-box tests: success
+   step Feed specification (expected to fail until Phase V): success
+   step Engine specification (expected to fail until Phase 1): success
+   step Post Run actions/checkout@v7: success
+   step Complete job: success
+JOB macos-latest / Sanitizers: success
+   step Set up job: success
+   step Run actions/checkout@v7: success
+   step Install Boost and OpenSSL (Linux): skipped
+   step Install Boost and OpenSSL (macOS): success
+   step Configure: success
+   step Build: success
+   step Unit tests: success
+   step Seeded depth tests: success
+   step Black-box tests: success
+   step Feed specification (expected to fail until Phase V): success
+   step Engine specification (expected to fail until Phase 1): success
+   step Post Run actions/checkout@v7: success
+   step Complete job: success
+
+Lines taken from the job logs (job name | log line). The log does not name the step of a line;
+the lines of a job are in the order they were printed, so they follow the order of the steps.
+
+ubuntu-latest / Sanitizers | Image: ubuntu-26.04
+ubuntu-latest / Sanitizers | -- The CXX compiler identification is GNU 15.2.0
+ubuntu-latest / Sanitizers | 100% tests passed out of 197
+ubuntu-latest / Sanitizers | All tests passed (1391 assertions in 14 test cases)
+ubuntu-latest / Sanitizers | 655 passed, 3 warnings in 19.17s
+ubuntu-latest / Sanitizers | test cases: 101 |   0 passed | 101 failed
+ubuntu-latest / Sanitizers | assertions: 259 | 110 passed | 149 failed
+ubuntu-latest / Sanitizers | test cases:   59 |   15 passed |  44 failed
+ubuntu-latest / Sanitizers | assertions: 1529 | 1411 passed | 118 failed
+
+macos-latest / Release | Image: macos-26-arm64
+macos-latest / Release | -- The CXX compiler identification is AppleClang 21.0.0.21000101
+macos-latest / Release | 100% tests passed out of 197
+macos-latest / Release | All tests passed (1391 assertions in 14 test cases)
+macos-latest / Release | 655 passed, 3 warnings in 8.05s
+macos-latest / Release | test cases: 101 |   0 passed | 101 failed
+macos-latest / Release | assertions: 259 | 110 passed | 149 failed
+macos-latest / Release | test cases:   59 |   15 passed |  44 failed
+macos-latest / Release | assertions: 1529 | 1411 passed | 118 failed
+
+ubuntu-latest / Release | Image: ubuntu-26.04
+ubuntu-latest / Release | -- The CXX compiler identification is GNU 15.2.0
+ubuntu-latest / Release | /home/runner/work/fauxchange/fauxchange/tests/unit/feed/support/tls_test_server.cpp:201:3: warning: ‘<anonymous>’ may be used uninitialized [-Wmaybe-uninitialized]
+ubuntu-latest / Release | /usr/include/boost/beast/websocket/detail/mask.ipp:26:24: warning: ‘fh.boost::beast::websocket::detail::frame_header::key’ may be used uninitialized [-Wmaybe-uninitialized]
+ubuntu-latest / Release | 100% tests passed out of 197
+ubuntu-latest / Release | All tests passed (1391 assertions in 14 test cases)
+ubuntu-latest / Release | 655 passed, 3 warnings in 4.40s
+ubuntu-latest / Release | test cases: 101 |   0 passed | 101 failed
+ubuntu-latest / Release | assertions: 259 | 110 passed | 149 failed
+ubuntu-latest / Release | test cases:   59 |   15 passed |  44 failed
+ubuntu-latest / Release | assertions: 1529 | 1411 passed | 118 failed
+
+macos-latest / Sanitizers | Image: macos-26-arm64
+macos-latest / Sanitizers | -- The CXX compiler identification is AppleClang 21.0.0.21000101
+macos-latest / Sanitizers | 100% tests passed out of 197
+macos-latest / Sanitizers | All tests passed (1391 assertions in 14 test cases)
+macos-latest / Sanitizers | 655 passed, 3 warnings in 13.06s
+macos-latest / Sanitizers | test cases: 101 |   0 passed | 101 failed
+macos-latest / Sanitizers | assertions: 259 | 110 passed | 149 failed
+macos-latest / Sanitizers | test cases:   59 |   15 passed |  44 failed
+macos-latest / Sanitizers | assertions: 1529 | 1411 passed | 118 failed

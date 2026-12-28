@@ -21,6 +21,9 @@ none.
 | 13 | backend-dev (a new run, see note 15) | 2026-12-28 17:55 (to the minute) | 15 min 11 s | By the owner's instruction ("Approvals"): `OrderBook::add()` for a GTC limit order that does not cross, `OrderBook::depth()`, and three data members marked provisional, in `src/engine`. Every other kind of order still throws `NotImplemented` from `add()`, and `cancel()`, `best_bid()`, `best_ask()` and `state_hash()` are untouched. Three commits (`ca5f111`, `399b641`, `df2cc85`): the code, the comments, and the docs that had become false. Its report: clean `-Werror` build; must-pass set 197 of 197; `[depth][engine]` 14 of 14, also in the sanitizer build; `[engine]~[depth]` 1 passed and 44 failed; `[feedspec]` 101 of 101 failing as before; the seeded server starts and answers. Three points for the orchestrator (note 15). | 0 | 262,117 | 92 |
 | 14 | backend-dev (resumed) | 2026-12-28, sent between 18:12 and 18:15 | 1 min 51 s | After the orchestrator's black-box run: `GET /api/v3/depth` is `working` in `docs/COMPATIBILITY.md`, and the sentence that said the client-library tests had not run against a seeded server is replaced. One commit, `3ba2ba6`. It ran no test. | 0 | 287,687 (see note 5 on what the number covers) | 9 |
 | 15 | qa (a new run, see note 15) | 2026-12-28, started between 18:14 and 18:17 | 7 min 28 s | The text in `tests/conformance` and `tests/compat` that said the tests marked `waits_for_engine` fail is made true: two marker descriptions, two READMEs, three docstrings. One commit, `d21d6e1`. No assertion, expected value, marker or test changed; the marker keeps its name. Its runs on macOS: 655, 360 (`-m waits_for_engine`) and 295 passed, 655 collected before and after. Three questions (note 15). | 0 | 212,417 | 52 |
+| 16 | reviewer (a new run, see note 15) | 2026-12-28, started between 18:37 and 18:41 | 35 min 29 s | `CHANGES_REQUESTED`, review round 4, at `95c0d6b`: the six commits after the merge. One blocking issue, in a document: the note of AC-40 in `docs/PLAN.md` had been reworded. The code needs no change by its reading: `add()` and `depth()` correct for what they claim, the narrow scope kept, no test changed, both new CI steps passed on Linux and macOS. Its answer, word for word, is in `review-4.md`. | 0 | 162,012 | 71 |
+| 17 | backend-dev (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 3 min 1 s | The blocking issue of round 4 and two of its notes. One commit, `bd760bb`: the note of AC-40 restored word for word with a dated paragraph of its own below it; `docs/COMPATIBILITY.md` says the tests also passed in CI on Linux; one comment in `src/engine/order_book.cpp` made exact, no line of code changed. It built nothing and ran no test, as told. | 1 | 322,714 (see note 5 on what the number covers) | 23 |
+| 18 | qa (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 2 min 9 s | The sentences of its files that the CI run overtook ("no run was made on Linux", "run on macOS"). One commit, `998b47b`: two READMEs, two marker descriptions, one docstring; text only. Its runs on macOS: 655, 360 and 295 passed, 655 collected, as before. | 1 | 240,544 (see note 5 on what the number covers) | 16 |
 
 ## Approvals
 
@@ -320,9 +323,11 @@ the owner, one line each, together with the spec, before the second approval.
    `tests/unit`, `tools`, `bench` or `.worktrees`.
    The developer's three points. (1) In the engine specification, 116 of the 118 failed
    assertions report `NotImplemented`. The other two are one comparison in the two sections
-   of one test, `tests/unit/engine/test_cancel.cpp:28`: `cancel()` throws two lines above
-   it, so the order still rests and `depth()` now reports it. The test still fails because
-   `cancel()` is not written; nothing was done about it. (2) The 14 seeded depth tests pass
+   of one test, `tests/unit/engine/test_cancel.cpp:28`: `cancel()` throws in the section
+   before it (line 18 or 23), so the order still rests and `depth()` now reports it. The
+   test still fails because `cancel()` is not written; nothing was done about it. (This
+   sentence first said "two lines above"; corrected after review round 4.) (2) The 14 seeded
+   depth tests pass
    but carry the `[engine]` tag, which keeps them out of the must-pass set. The orchestrator
    gave CI a required step for them (below). (3) The status in `docs/COMPATIBILITY.md` was
    left for after the black-box run: handoff 14.
@@ -347,3 +352,64 @@ the owner, one line each, together with the spec, before the second approval.
    expected to fail (lines 42 to 48, 107 and 108), and the three agent definitions still
    say the `[engine]` tests fail as before (`backend-dev.md` 35 to 40 and 63 to 64,
    `reviewer.md` 31 to 35, `qa.md` 75 to 78).
+16. 2026-12-28: the first CI run with black-box tests, and review round 4. Times are UTC.
+   CI. Pull request 2 was opened from `95c0d6b`. Its run, 52357856163, passed in all four
+   jobs: Ubuntu 26.04 with GCC 15.2.0 and macOS with AppleClang 21, each as a Release and
+   as a sanitizer build. Each job shows 197 of 197 must-pass unit tests, the 14 seeded
+   depth tests passing, and `655 passed` for the black-box tests, which is their first run
+   on Linux. The outcome of every step and the result lines of the logs are kept as
+   `ci-results-pr2.txt`, written by the orchestrator from `gh run view`.
+   Review round 4 (handoff 16): `CHANGES_REQUESTED`. With round 1 that is the second failed
+   review round of this ticket; rule 6 of the workflow stops at three.
+   The blocking issue. Section 7.5 of `design.md` fixes the note of AC-40 in `docs/PLAN.md`
+   word for word, under the owner's dated name. The developer's commit `df2cc85` (handoff
+   13) had changed its last sentence to say that a coding agent wrote the two methods. The
+   sentence was true, but it stood in the owner's note. The orchestrator's check after
+   handoff 13 compared files and method bodies and did not catch it. The reviewer offered
+   two ways out. The one that needs no change to the approved spec was taken (handoff 17,
+   `docs/DECISIONS.md`, entry 67): the note is restored, and a paragraph of its own below
+   it, marked as added by a coding agent on 2026-12-28, says what happened since. The
+   orchestrator compared the restored note with the block quote of `design.md` by script:
+   seven lines, equal line for line.
+   AC-39 and AC-40, which note 15 did not name. AC-39 says that no agent of the ticket
+   workflow writes or changes a method body under `src/engine`. Since `ca5f111` that is not
+   met as written, and cannot be while these bodies stand: the owner's instruction
+   ("Approvals") overrides it. The rest of AC-39 holds: levels go in through `add()` and
+   come out through `depth()`, and nothing stands in for either. AC-40 holds again after
+   handoff 17. Neither the ticket nor the spec was edited.
+   The reviewer's other notes, and what was done.
+   (1) Statements overtaken by the CI run ("no run was made on Linux", "on macOS"):
+   handoffs 17 and 18.
+   (2) The comment in `src/engine/order_book.cpp` that a call that throws leaves the book
+   as it was: made exact in handoff 17. It holds for the six checks that end in
+   `NotImplemented`, not for an allocation failure during the insertion.
+   (3) Two errors in the orchestrator's records: note 15 and `test-results-2.txt` said
+   `cancel()` throws "two lines above" line 28 of `test_cancel.cpp`; it throws at line 18
+   or 23. Both are corrected in place. And note 15 pointed to a next note for the CI
+   result, which is this one.
+   (4) Two things the reviewer could not check, run by the orchestrator on macOS:
+   `./build/bin/unit_tests "[no-such-tag-xyz]"` exits with status 2, so the CI step for the
+   seeded depth tests cannot pass by matching no test; `./build/bin/bench` with its default
+   workload still exits with status 1 and prints "No results: the matching engine is not
+   implemented yet."
+   (5) Left for the owner, nothing done: `depth()` lists every price in the two maps, which
+   is right while nothing empties a level, so if `cancel()` and matching are built on the
+   provisional members they must erase a level they empty; the sum of a level's quantities
+   is unchecked 64-bit arithmetic, as everywhere in `src/common/fixed_point.hpp`, and a
+   bound belongs to the owner's validation; a bench workload without a crossing order would
+   now print timings that measure no matching; `docs/COMPATIBILITY.md` still defines the
+   status `waiting`, which no row uses; the counts in `docs/PLAN.md`, `docs/DECISIONS.md`
+   and the CI comment ("14", "one test case passes") go stale as the engine is written; the
+   CI step pins the three Python packages but not what they depend on; the reviewer's
+   definition says the `[engine]` tests fail on `NotImplemented` only, and two of 118
+   assertions now fail otherwise (note 15).
+   (6) The reviewer notes that the owner's instruction names commit and push and no merge.
+   The orchestrator does not merge pull request 2 into `main` without the owner's word.
+   Test round after handoffs 17 and 18, run by the orchestrator on macOS at `bd760bb`. Both
+   builds clean with `-Werror`; must-pass unit tests 197 of 197 in both; the 14 seeded
+   depth tests pass in both (1391 assertions); the engine specification 1 passed and 44
+   failed of 45, 118 failed assertions; label `feedspec` 101 of 101 failing; every tracked
+   source file clean under `clang-format`; black-box tests 655 passed of 655 against the
+   Release build and against the sanitizer build.
+   Next: the fix goes back to the reviewer (round 5). Its answer, and the CI run of the
+   commit that adds this note, are in note 17.

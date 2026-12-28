@@ -31,7 +31,9 @@ Failed assertions by what they report:
    5 OrderBook::state_hash is not implemented yet
 Failed assertions that report no NotImplemented:
   (tests/unit/engine/test_cancel.cpp:28, once in each of its two sections: cancel() throws
-   NotImplemented two lines above, so the order still rests and depth() reports it.)
+   NotImplemented in the section before it, at line 18 or line 23, so the order still rests
+   and depth() reports it. This note first said "two lines above"; lines 26 and 27 are
+   best_bid() and best_ask(). Corrected after review round 4.)
 $ ctest --test-dir build -L engine
 25% tests passed, 44 tests failed out of 59
 
