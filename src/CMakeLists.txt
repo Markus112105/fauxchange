@@ -25,6 +25,7 @@ target_link_libraries(fauxchange_engine
 # API layer.
 add_library(fauxchange_api STATIC
   api/books.cpp
+  api/rest/depth.cpp
   api/rest/http_server.cpp
   api/rest/router.cpp
   api/seed_orders.cpp)

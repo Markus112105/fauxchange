@@ -1,4 +1,5 @@
 add_executable(unit_tests
+  api/test_depth.cpp
   api/test_http_server.cpp
   api/test_rest_router.cpp
   api/test_seed_orders.cpp
