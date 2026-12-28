@@ -5,11 +5,11 @@
 // and ask for a book:
 //   http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT
 //
-// What the server does with this file today: it exits with status 1 before it listens, and
-// its output says "OrderBook::add is not implemented yet". The books are filled through
-// OrderBook::add() and read through OrderBook::depth(), and the project owner has not
-// written those two methods yet (docs/PLAN.md, Phase 1). Once both exist, the command above
-// gives a server that answers the request above with BTCUSDT's book.
+// What the server does with this file today: it starts, listens, and answers the request
+// above with BTCUSDT's book. The books are filled through OrderBook::add() and read through
+// OrderBook::depth(). Both exist since 2026-12-28 for exactly this use: add() takes a limit
+// order that rests without trading, which is what every seed order is. The rest of the
+// matching engine is not written yet (docs/PLAN.md, Phase 1).
 //
 // Without the "seeded_books" key (see fauxchange.example.jsonc) the server starts and holds
 // no order book.

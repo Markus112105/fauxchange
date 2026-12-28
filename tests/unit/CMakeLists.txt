@@ -1,8 +1,9 @@
 add_executable(unit_tests
   api/test_depth.cpp
   # GET /api/v3/depth on a server that holds seeded books (ticket 0001-depth). Every test
-  # case in it goes through OrderBook::add() and OrderBook::depth(), carries the tag [engine],
-  # and fails until the owner has written those two methods.
+  # case in it goes through OrderBook::add() and OrderBook::depth() and carries the tag
+  # [engine]. Both methods exist since 2026-12-28 for what these test cases need (see the
+  # status in src/engine/order_book.hpp), and the test cases pass.
   api/test_depth_seeded.cpp
   api/test_http_server.cpp
   api/test_rest_router.cpp
@@ -10,7 +11,8 @@ add_executable(unit_tests
   common/test_clock.cpp
   common/test_config.cpp
   common/test_fixed_point.cpp
-  # The engine specification. These fail until Phase 1 is implemented.
+  # The engine specification. These fail until Phase 1 is implemented, except one test case
+  # of test_resting_orders.cpp that needs only add() for resting orders and depth().
   engine/test_cancel.cpp
   engine/test_determinism.cpp
   engine/test_market_orders.cpp
@@ -59,10 +61,11 @@ target_link_libraries(unit_tests
 
 # Register every TEST_CASE with CTest, split by label:
 #   ctest -LE "engine|feedspec"   everything that must pass today
-#   ctest -L engine               the engine specification, which fails until Phase 1, and
-#                                 the tests of other code that calls the engine (tags
-#                                 [depth][engine]), which fail until the methods they call
-#                                 are written
+#   ctest -L engine               the engine specification, which fails until Phase 1
+#                                 except where it needs only add() for resting orders and
+#                                 depth(), and the tests of other code that calls the engine
+#                                 (tags [depth][engine]), which pass now that those two
+#                                 methods exist
 #   ctest -L feedspec             the book-sync and verifier specification and the driver
 #                                 tests, which fail until Phase V
 include(Catch)
