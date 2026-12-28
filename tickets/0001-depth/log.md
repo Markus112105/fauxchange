@@ -202,3 +202,25 @@ the owner, one line each, together with the spec, before the second approval.
    This is GCC on macOS. It is not a Linux run: nothing was built or run on Linux, and
    AC-29 stays unproven. GCC 16 is also newer than the GCC of current Ubuntu releases, so
    it does not show that an older GCC accepts the code.
+13. On 2026-12-28 the owner asked for three things outside the work of the ticket, so that
+   the repository can be made public later. No code, test or spec file changed.
+   The folder of the two worktrees was moved into the repository folder: they are now
+   `.worktrees/0001-depth-dev` and `.worktrees/0001-depth-qa`, and the tester's stand-in
+   server is `.worktrees/qa-stand-in-server/fake_fauxchange.py`. `.worktrees/` is ignored
+   through `.git/info/exclude`. Notes 6 and 11 name the old place and were left as written.
+   A private repository was created on GitHub and the four branches were pushed to it.
+   "Nothing was pushed" in note 11 was true when it was written. Nothing was merged.
+   The history was written again: the email address on every commit was replaced by the
+   owner's GitHub no-reply address. That gives every commit a new id. In the same pass
+   every id of a commit of this repository quoted in a tracked file or in a commit message
+   was replaced by the new id of the same commit, in each commit that quotes it, so the
+   ids in this log, in the reviews, in `test-results.txt`, in `design.md`, in
+   `docs/PLAN.md` and in `docs/DECISIONS.md` are the new ones. The 72 commits were then
+   compared with the originals one by one: names, dates and parents are the same, and no
+   line of a file or a message differs by more than such an id.
+   After that, in an ordinary commit, the path of the repository on the owner's machine was
+   taken off the front of the file references in `review-1.md` and `review-2.md` (41
+   places), which leaves them relative to the repository. That is the one change made to a
+   reviewer's file by anyone else, and note 11 had left it for the owner. The earlier text
+   is still in the earlier commits. The three paths into the session's scratch directory
+   (note 8 here, one in each review) were left: they name files that existed only there.
