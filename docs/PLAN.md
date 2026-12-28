@@ -52,8 +52,13 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
 - [x] README skeleton and `CLAUDE.md`
 - [x] Example config in `config/`
 - [x] GitHub Actions workflow for Linux and macOS
-- [ ] CI has run and is green on both platforms. The workflow is written but has never run:
-      nothing has been pushed yet. Its steps pass when run by hand on macOS (Apple clang 21,
+- [ ] CI has run and is green on both platforms. It first ran on 2026-12-28, when the
+      repository was pushed: both macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC
+      15.2) stopped in the build. The Release job stopped on two `-Wmaybe-uninitialized`
+      reports under `-Werror`; the sanitizer job started every compile at once and the
+      runner shut down. The commit that wrote this paragraph answers both (`CMakeLists.txt`,
+      `.github/workflows/ci.yml`). The box stays open until a run is green on both
+      platforms. Before that, the steps passed when run by hand on macOS (Apple clang 21,
       Boost 1.92) and in an Ubuntu 24.04 container (GCC 13.3, Boost 1.83).
 
 **Done when:** CI is green for the build, ping/time tests pass, engine tests compile and
@@ -131,7 +136,7 @@ To do (after that):
       way `src/viewer/demo/placeholder_book.*` goes.
 - [ ] The one-hour live run and the forced-disconnect check below, with the measured match
       rate written into the README. No match-rate number appears anywhere until then.
-- [ ] CI has run and is green. As in Phase 0, the workflow has never run.
+- [ ] CI has run and is green. As in Phase 0, it has run and is not green on Linux yet.
 
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
