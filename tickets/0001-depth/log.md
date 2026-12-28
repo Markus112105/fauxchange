@@ -17,6 +17,7 @@ none.
 | 9 | qa (resumed, in parallel with handoff 8) | 2026-12-28 03:42 (to the minute) | 1 min 33 s | The orchestrator's answers to its seven questions passed on (note 7). Follow-up for U-18: the docstrings of four tests of limits with leading zeros now name U-18; no assertion, expected value or marker changed; commit `d636f9f`. Its report: the 13 tests that need no server pass with the corrected spec; counts unchanged. | 0 | 140,259 (see note 5 on what the number covers) | 16 |
 | 10 | reviewer | 2026-12-28 03:47 (to the minute) | 15 min 14 s | `CHANGES_REQUESTED`. One blocking issue, and it is about the orchestrator's own step: U-18 was added to the spec after the owner's approval, and the owner has not approved the addition (`design.md:7`). No blocking issue in the code, the tests or the docs. 29 criteria unproven until the owner's `add()` and `depth()` exist. Its answer, word for word, is in `review-1.md`. Review round 1 of 3. | 0 | 218,237 | 121 |
 | 11 | reviewer (resumed) | 2026-12-28 04:12 (to the minute) | 1 min 32 s | `APPROVE`. The blocking issue of round 1 is closed by the owner's approval recorded under "Approvals". No new blocking issue. 29 criteria remain unproven until the owner's `add()` and `depth()` exist, so the ticket is not done. Its answer, word for word, is in `review-2.md`. Review round 2 of 3. | 0 | 262,028 (see note 5 on what the number covers) | 11 |
+| 12 | reviewer (a new run, see note 14) | 2026-12-28 16:48 (to the minute) | 13 min 38 s | `APPROVE`. No blocking issue in what the orchestrator changed since round 2 or in the first CI run of the branch. 29 criteria remain unproven until the owner's `add()` and `depth()` exist, and the CI run proves none of them, so the ticket is not done. Three notes for the owner and eight on the orchestrator's records (note 14). Its answer, word for word, is in `review-3.md`. Review round 3 of 3. | 0 | 366,368 | 52 |
 
 ## Approvals
 
@@ -25,6 +26,8 @@ none.
 | 2026-12-27 | Ticket approved, after handoff 1. All eight open questions answered with the orchestrator's recommendations: Q-1 A, Q-2 A, Q-3 A with i, Q-4 A, Q-5 A, Q-6 A, Q-7 no new recordings, Q-8 all five readings kept. | "do what u recommend for all 8 and i approve the ticket" |
 | 2026-12-28, 02:38 UTC | Spec approved, after handoff 3, with the orchestrator's three recommended answers: OQ-1 reading 1 (rule 4 binds once the event log exists; until then the seed is an ordered list of `add()` calls applied before the server listens, and `docs/DESIGN.md` says so), OQ-2 reading 1 (AC-32 means ccxt's `public_get_depth`; `fetch_order_book` stays unsupported until `exchangeInfo` exists), OQ-3 reading 1 (each seed order has its own account). The question put to the owner: "Do you approve the spec with my three recommended answers, so that I have the architect record them, commit the spec to `ticket/0001-depth`, and start backend-dev and qa?" | "yes i approve" |
 | 2026-12-28, 04:12 UTC | The spec approved as it stands with U-18 added (`design.md` and `openapi.yaml` at commit `2c0ee86`, unchanged since), after the reviewer's blocking issue of handoff 10. The question put to the owner: "Do you approve the spec as it stands with U-18 added? If yes, I'll record your approval in the log and ask the reviewer to re-issue its verdict; no file of the implementation or tests changes." | "i approve it" |
+| 2026-12-28, between 16:41 and 16:48 UTC | The merge of `ticket/0001-depth` into `main` while 29 criteria wait for the owner's `OrderBook::add()` and `OrderBook::depth()`. The owner had written: "ok yeah fix the repo and use the agent orchestration to work on the ticket to get it meeged once that is done". The orchestrator answered that the reviewer had approved, that only the owner's two methods were missing and that no agent may write them unless the owner asks for exactly that, and asked: "How do you want the ticket merged?" Three choices were offered: merge now with the criteria recorded as waiting; the owner writes the two methods first; the agents write them. | The owner chose "Merge now (Recommended)". |
+| 2026-12-28, about 17:06 UTC | The spec approved as it stands after the history was written again, which replaced the one commit id quoted in `design.md` (line 11, now `1a0e987`, the commit that holds the approved ticket) and nothing else in the ticket or the spec. Asked after the reviewer's note in round 3. The question named the old and the new id and ended: "Do you approve the spec as it stands, so the ticket can be merged into main?" | The owner chose "Approve and merge (Recommended)". |
 
 AC-39 to AC-46 were written after the first approval, from the decisions. They were shown to
 the owner, one line each, together with the spec, before the second approval.
@@ -203,7 +206,9 @@ the owner, one line each, together with the spec, before the second approval.
    AC-29 stays unproven. GCC 16 is also newer than the GCC of current Ubuntu releases, so
    it does not show that an older GCC accepts the code.
 13. On 2026-12-28 the owner asked for three things outside the work of the ticket, so that
-   the repository can be made public later. No code, test or spec file changed.
+   the repository can be made public later. No code and no test changed. In the ticket and
+   the spec one thing changed: the commit id quoted in `design.md`, line 11 (below, and
+   note 14).
    The folder of the two worktrees was moved into the repository folder: they are now
    `.worktrees/0001-depth-dev` and `.worktrees/0001-depth-qa`, and the tester's stand-in
    server is `.worktrees/qa-stand-in-server/fake_fauxchange.py`. `.worktrees/` is ignored
@@ -220,7 +225,72 @@ the owner, one line each, together with the spec, before the second approval.
    line of a file or a message differs by more than such an id.
    After that, in an ordinary commit, the path of the repository on the owner's machine was
    taken off the front of the file references in `review-1.md` and `review-2.md` (41
-   places), which leaves them relative to the repository. That is the one change made to a
-   reviewer's file by anyone else, and note 11 had left it for the owner. The earlier text
+   places), which leaves them relative to the repository. With the commit ids replaced in
+   the same two files by the rewrite, these are the only changes made to a reviewer's file
+   by anyone else; note 11 had left the paths for the owner. The earlier text
    is still in the earlier commits. The three paths into the session's scratch directory
    (note 8 here, one in each review) were left: they name files that existed only there.
+14. Later on 2026-12-28, up to the merge. Times are UTC.
+   The first CI run. CI ran for the first time at the first push (16:02), on `main`. Both
+   macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC 15.2) stopped in the build
+   (`docs/PLAN.md`, Phase 0; `docs/DECISIONS.md`, entry 64). The orchestrator committed a
+   fix on `main` (`744f426`) and merged `main` into this branch (`8a90e03`). The run on
+   `744f426` was green on all four jobs.
+   The repository on GitHub. The first push (16:02) was made before the history was written
+   again (16:14), so GitHub held the old commits, and the forced push (16:15) did not remove
+   them: asked for the old head of `main` by its id afterwards, GitHub still returned it,
+   with the old address. The owner said "ok yeah fix the repo" and added the permission to
+   delete to the login. The repository was deleted and created again at 16:39, private, and
+   the four branches were pushed from the rewritten history only. After that GitHub answered
+   "No commit found" for the four old branch heads, and its activity list for the
+   repository holds four branch creations and nothing else. The workflow runs of the old
+   commits went with the old repository. This is what was done about the first note of
+   `review-3.md`; the reviewer had no way to see it.
+   The pull request. Pull request 1 was opened as a draft from this branch to `main` at
+   16:41 so that CI would build the branch: CI runs for pushes to `main` and for pull
+   requests. Run 52339248393, at `20a8183`, is green on all four jobs. On Ubuntu 26.04 with
+   GCC 15.2 and on macOS with Apple clang 21, in the Release and the sanitizer build, the
+   must-pass unit tests are 197 of 197, label `feedspec` fails 101 of 101 and label `engine`
+   59 of 59, as on macOS before. It is the first build of the ticket's code on Linux. CI has
+   no step for the black-box tests, so the run says nothing about `tests/conformance` or
+   `tests/compat` on Linux, and AC-29 stays unproven.
+   Handoff 12. Like handoff 1, the reviewer did not run as the registered agent: this
+   session was started in the folder above the repository and had not loaded
+   `.claude/agents/`. A general-purpose agent was told to follow
+   `.claude/agents/reviewer.md` and to keep to Read, Grep and Glob. The limit was an
+   instruction, not enforced by the harness. It is not the run of rounds 1 and 2 and had
+   only the files to go by. The session's record of its tool calls shows 51 reads, one
+   look-up of the tools on offer and the call that returned its answer, and nothing that
+   writes or runs anything. Every file read is in the repository or in the evidence the
+   orchestrator wrote for it, except one Boost header on this machine; none is under
+   `.worktrees/`. The harness reported 52 tool uses.
+   What the orchestrator did about its notes, all in the commit that adds this note and so
+   after the reviewed commit `20a8183`:
+   - The GCC option. It no longer covers every target. It is set for the one file both
+     reports come from, `tests/unit/feed/support/tls_test_server.cpp` (`CMakeLists.txt`), as
+     the reviewer suggested, so a report of this kind in any other file stops a `-Werror`
+     build again.
+   - The spec. With git, the orchestrator compared `ticket.md`, `openapi.yaml` and
+     `design.md` as they were before the rewrite with what they are now: one line differs,
+     line 11 of `design.md`, where the id of the commit that holds the approved ticket is
+     now `1a0e987`. Outside `docs` and `tickets`, the tree before the rewrite and the tree
+     at `20a8183` differ in `CMakeLists.txt` and `.github/workflows/ci.yml` only. The owner
+     was asked about the line and approved the spec as it stands ("Approvals").
+   - The records. Two sentences of note 13, the headers of `review-1.md` and `review-2.md`,
+     entries 63 and 64 of `docs/DECISIONS.md` and the Phase 0 paragraph of `docs/PLAN.md`
+     were corrected where the reviewer found them wrong or short.
+   - Left for the owner: the commands in `CLAUDE.md` that use a bare `--parallel` (lines 98
+     and 113); CI has no pytest step, and its two specification steps cannot turn a run
+     red; the evidence given to the reviewer in this round exists only in the session's
+     scratch directory, though the CI run itself stays on GitHub for as long as its logs
+     are kept; the rerun of note 12 has no output file; and the notes carried over from
+     rounds 1 and 2.
+   No fourth review round was run on these changes (`docs/DECISIONS.md`, entry 65). CI
+   builds the commit that adds this note, and the branch is merged only if that run is
+   green; the merge commit names the run.
+   The merge. The owner chose to merge now ("Approvals"). The merge is made on the owner's
+   machine with `git merge --no-ff` and pushed, not made with GitHub's button, so that the
+   merge commit carries the no-reply address like every other commit. Nothing is deployed.
+   The 29 criteria stay unproven, and the 374 waiting tests stay as they are, until the
+   owner writes `OrderBook::add()` and `OrderBook::depth()`. The two worktrees and their
+   branches still exist.

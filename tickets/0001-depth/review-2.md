@@ -1,9 +1,11 @@
 # Ticket 0001-depth: review, round 2
 
-The reviewer's answer, word for word, as it returned it to the orchestrator on 2026-12-28,
-after the owner had approved the spec with U-18. It reviewed branch `ticket/0001-depth` at
-commit `29540fa`. Round 1 is `review-1.md`. Paths in the text are as the reviewer wrote
-them.
+The reviewer's answer as it returned it to the orchestrator on 2026-12-28, after the owner
+had approved the spec with U-18. It is word for word except for two changes made later that
+day (`log.md`, note 13): the path of the repository on the owner's machine was taken off
+the front of its file references, and the commit ids are the ones the commits have since
+the history was written again. It reviewed branch `ticket/0001-depth` at commit `29540fa`.
+Round 1 is `review-1.md`.
 
 ---
 
