@@ -278,7 +278,7 @@ From the feed (Phase V):
 
 From `GET /api/v3/depth` (ticket 0001-depth). Each item is something the official docs, as
 read on 2026-12-27, do not settle, with what fauxchange does. The choices were made in
-`tickets/0001-depth/design.md`, section 10, whose numbers U-1 to U-17 are given here and in
+`tickets/0001-depth/design.md`, section 10, whose numbers U-1 to U-18 are given here and in
 the code comments. No response was recorded to settle any of them.
 
 14. **Whether the 200 body can have other members (U-1).** The docs' example shows
@@ -349,6 +349,13 @@ the code comments. No response was recorded to settle any of them.
     symbol." for a configured symbol on a server started without `seeded_books`. That state
     is fauxchange's own: on the real exchange a listed symbol has a book.
     (`kNoBook` in `src/api/rest/router.cpp`)
+31. **A `limit` written with leading zeros, such as `007` or `0100` (U-18).** The docs give
+    the type of `limit` as INT, with its default and maximum. The sections read for this
+    ticket say nothing about the written form of an INT parameter, and no separate search was
+    made for this point. fauxchange reads the digits in base ten, so leading zeros do not
+    change the value: `007` is 7 and `0100` is 100. The value then falls under the rule for
+    that value, so `00` and `000` are zero and get the answer of item 19.
+    (`parse_limit` in `src/api/rest/depth.hpp`)
 
 ## Conformance testing
 
