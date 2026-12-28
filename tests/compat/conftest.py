@@ -103,3 +103,104 @@ def loopback_only(monkeypatch: pytest.MonkeyPatch) -> None:
         return real_getaddrinfo(host, *args, **kwargs)
 
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+
+
+# --- Ticket 0001-depth: a server that holds seeded books ------------------------------------
+#
+# Everything below is an addition. The `server` fixture and the guard above are unchanged.
+
+import sys  # noqa: E402
+
+# The seeded data of ticket 0001-depth is written down once, in tests/conformance: the
+# start-up inputs and the procedure of tickets/0001-depth/design.md, sections 6.2 and 6.4,
+# checked there against the levels the spec writes out. The client-library tests take their
+# start-up input and their expected levels from that module, `depth_spec`.
+CONFORMANCE_DIR = REPO_ROOT / "tests" / "conformance"
+if str(CONFORMANCE_DIR) not in sys.path:
+    sys.path.insert(0, str(CONFORMANCE_DIR))
+
+from depth_spec import startup_config  # noqa: E402
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "waits_for_engine: the test needs a server that holds a seeded book, which cannot "
+        "start until the owner's OrderBook::add() and OrderBook::depth() exist. "
+        "Deselect with -m 'not waits_for_engine' to run what must pass today.",
+    )
+    config.addinivalue_line(
+        "markers",
+        "unverified: the expected value rests on a choice the official docs do not settle "
+        "(an UNVERIFIED entry of the spec; the test's docstring names it).",
+    )
+
+
+class SeededServer:
+    """A fauxchange server with start-up input A of ticket 0001-depth (seed 42).
+
+    It is started by the first test that calls `started()`, not by a fixture, so a server
+    that does not come up fails that test and shows the server's output (design.md 6.1). It
+    is never skipped and never an expected failure. The outcome of the start is kept for the
+    session: the start depends on the config alone.
+    """
+
+    def __init__(self, binary: Path, workdir: Path) -> None:
+        self._binary = binary
+        self._workdir = workdir
+        self._process: subprocess.Popen | None = None
+        self._server: Server | None = None
+        self._failure: str | None = None
+
+    def started(self) -> Server:
+        if self._server is not None:
+            return self._server
+        if self._failure is not None:
+            pytest.fail(self._failure, pytrace=False)
+
+        port = _free_port()
+        config = self._workdir / "config.json"
+        config.write_text(json.dumps(startup_config("A", port)))
+        log = self._workdir / "server.log"
+
+        with log.open("w") as log_file:
+            process = subprocess.Popen(
+                [str(self._binary), "--config", str(config)],
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
+        try:
+            _wait_until_listening(port, process, log)
+        except RuntimeError as error:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            self._failure = (
+                f"the server with seeded books (start-up input A) did not come up: {error}\n"
+                f"config: {config.read_text()}"
+            )
+        if self._failure is not None:
+            pytest.fail(self._failure, pytrace=False)
+
+        self._process = process
+        self._server = Server(base_url=f"http://127.0.0.1:{port}", port=port)
+        return self._server
+
+    def stop(self) -> None:
+        process, self._process = self._process, None
+        if process is None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+@pytest.fixture(scope="session")
+def seeded_server(tmp_path_factory: pytest.TempPathFactory) -> SeededServer:
+    """The server with seeded books, shared by the session. Call `.started()` in the test."""
+    seeded = SeededServer(_server_binary(), tmp_path_factory.mktemp("fauxchange-seeded"))
+    yield seeded
+    seeded.stop()
