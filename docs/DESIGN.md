@@ -21,8 +21,11 @@ interface, two REST endpoints (Phase 0), and the feed clients, the viewer and it
 (Phase V). The book-sync and verifier logic behind the viewer's live mode is specified by
 tests and not yet written. Also written: the handler for a third REST endpoint,
 `GET /api/v3/depth`, with the seeding of the order books it serves (ticket 0001-depth, taken
-ahead of Phase 2). It waits for two methods of the engine that the owner writes,
-`OrderBook::add()` and `OrderBook::depth()`: until they exist it cannot serve a book.
+ahead of Phase 2). It goes through two methods of the engine, `OrderBook::add()` and
+`OrderBook::depth()`. Both exist since 2026-12-28, written by a coding agent at the owner's
+request: `add()` for a limit order that rests without trading, which is what the seeding
+needs, and `depth()`. With them the server serves the seeded books. The rest of the engine,
+all matching included, waits for the owner.
 Sections below say which parts are built and which are planned.
 
 ## Architecture rules
@@ -70,7 +73,8 @@ How each rule is enforced today:
 
 ```
 src/common/              fixed-point types, Clock interface, config
-src/engine/              order book, matching, balances   (owner-written; interface only so far)
+src/engine/              order book, matching, balances   (owner-written; interface only so far,
+                         except add() for resting orders and depth())
 src/api/                 the seed orders and the order books behind GET /api/v3/depth
 src/api/rest/            REST handlers, signature checking, error mapping
 src/api/ws/              WebSocket stream server           (Phase 3)
@@ -141,9 +145,10 @@ HTTP request ──> HttpServer ──> Router ──> HTTP response
 `Books` (`src/api/books.hpp`) is the configured symbol names and, when the config has
 `seeded_books`, one `OrderBook` per symbol. The books are filled at start-up, before the
 server listens, and the router only reads them: `GET /api/v3/depth` writes out what
-`OrderBook::depth()` returns. A level is kept nowhere else. Until the owner has written
-`OrderBook::add()` and `OrderBook::depth()`, a server whose config has `seeded_books` and a
-symbol does not start, and a server without the key holds no book.
+`OrderBook::depth()` returns. A level is kept nowhere else. `OrderBook::add()` exists for the
+kind of order a seed order is, a limit order that rests without trading, and
+`OrderBook::depth()` exists, so a server whose config has `seeded_books` starts with its books
+filled. A server without the key holds no book.
 
 Planned, once the engine and the order endpoints exist:
 
@@ -343,10 +348,10 @@ Python (pytest, ccxt, python-binance) is used only by the tests under `tests/com
 | Suite | What it checks | Command |
 |---|---|---|
 | Unit tests | `src/common`, the REST router and HTTP server, the feed clients against a loopback TLS server, the parser, config and fixtures, and the viewer's drawing and DEMO mode | `ctest --test-dir build -LE "engine\|feedspec"` |
-| Engine specification | The behavior Phase 1 must implement. Fails until then. The label also holds the unit tests of `GET /api/v3/depth` that go through `OrderBook::add()` and `OrderBook::depth()` (tags `[depth][engine]`); they fail until those two methods exist. | `ctest --test-dir build -L engine` |
+| Engine specification | The behavior Phase 1 must implement. Fails until then, except the one test case that needs only `add()` for resting orders and `depth()`. The label also holds the unit tests of `GET /api/v3/depth` that go through `OrderBook::add()` and `OrderBook::depth()` (tags `[depth][engine]`); they pass now that those two methods exist. | `ctest --test-dir build -L engine` |
 | Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Fails until Phase V is implemented. | `ctest --test-dir build -L feedspec` |
 | Compat tests | Unmodified ccxt and python-binance against the running server | `pytest tests/compat` |
-| Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. Their place is `tests/conformance`; those of ticket 0001-depth are among them. Those marked `waits_for_engine` need a seeded book and fail until the owner's `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
+| Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. Their place is `tests/conformance`; those of ticket 0001-depth are among them. Those marked `waits_for_engine` need a seeded book, which the server can build now that `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
 | Testnet comparison (Phase 2) | Response shapes against the real Spot Testnet. Separate work from the black-box tests: run by hand, not written yet, and it gets a subdirectory of its own when it is written. | — |
 | Sanitizers | All of the above under ASan and UBSan | configure with `-DFAUXCHANGE_SANITIZE=ON` |
 
