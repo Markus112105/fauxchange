@@ -15,6 +15,7 @@ none.
 | 7 | architect (resumed) | 2026-12-28 03:40 (sent between 03:39:48 and 03:41:34) | 2 min 6 s | Entry U-18 added to section 10 of `design.md` (how a `limit` written with leading zeros is read), with a pointer from 5.2 and from `openapi.yaml`, after the tester's question 4 (note 7). No behavior changed. It also reported four doubtful points in 5.2 and 5.4 and left them (note 9). | 0 | 225,473 (see note 5 on what the number covers) | 13 |
 | 8 | backend-dev (resumed, in parallel with handoff 9) | 2026-12-28 03:42 (to the minute) | 1 min 58 s | Follow-up for U-18: the `UNVERIFIED (U-18)` mark at the code that reads `limit`, item 31 in `docs/COMPATIBILITY.md`, and the counts and ranges that name the entries. Comments and docs only; commit `4342394`. Its report: must-pass set 197 of 197. | 0 | 161,457 (see note 5 on what the number covers) | 9 |
 | 9 | qa (resumed, in parallel with handoff 8) | 2026-12-28 03:42 (to the minute) | 1 min 33 s | The orchestrator's answers to its seven questions passed on (note 7). Follow-up for U-18: the docstrings of four tests of limits with leading zeros now name U-18; no assertion, expected value or marker changed; commit `d636f9f`. Its report: the 13 tests that need no server pass with the corrected spec; counts unchanged. | 0 | 140,259 (see note 5 on what the number covers) | 16 |
+| 10 | reviewer | 2026-12-28 03:47 (to the minute) | 15 min 14 s | `CHANGES_REQUESTED`. One blocking issue, and it is about the orchestrator's own step: U-18 was added to the spec after the owner's approval, and the owner has not approved the addition (`design.md:7`). No blocking issue in the code, the tests or the docs. 29 criteria unproven until the owner's `add()` and `depth()` exist. Its answer, word for word, is in `review-1.md`. Review round 1 of 3. | 0 | 218,237 | 121 |
 
 ## Approvals
 
@@ -148,3 +149,23 @@ the owner, one line each, together with the spec, before the second approval.
    they are: other written forms of a number that `limit` refuses (`+5`, a space, `1e3`),
    covered by U-6 only through the error table; exact path matching, a `GET` with a body,
    and malformed HTTP, which are existing behavior this ticket does not change.
+10. Before handoff 10 the orchestrator combined the two follow-ups (handoffs 8 and 9) on
+   the ticket branch and ran every test again, on macOS, at commit `a0a4c5c`. The output is
+   kept as `test-results.txt` in this directory. In short: build with `-Werror` clean;
+   must-pass unit tests 197 of 197; sanitizer build clean, 197 of 197, no report; label
+   `engine` 59 of 59 and label `feedspec` 101 of 101 failing, every failure line on
+   `NotImplemented`; black-box tests that can pass today 285 and 10, all passed, also
+   against the sanitizer build; full black-box run 295 passed, 360 failed, none skipped,
+   the 360 being exactly the tests marked `waits_for_engine`, each because the seeded server
+   exited at start-up with "OrderBook::add is not implemented yet". Nothing was run on
+   Linux.
+   The reviewer had only read access. The record of its tool calls shows 64 reads, 50
+   searches and 7 file listings, and no call that writes or runs anything.
+   Its one blocking issue cannot be closed by an agent: it asks for the owner's approval of
+   the spec as it stands with U-18. The orchestrator stopped here and asked the owner. The
+   orchestrator made the call the reviewer objects to (note 9, `docs/DECISIONS.md` entry
+   58), and the reviewer is right that workflow rule 1 puts the owner's approval after every
+   change by the architect.
+   Changed after the reviewed commit, by the orchestrator: this log, `review-1.md` and
+   `test-results.txt` were added, and two test counts were taken out of its own entry 59 in
+   `docs/DECISIONS.md`, which the reviewer had noted. No file of an agent was changed.
