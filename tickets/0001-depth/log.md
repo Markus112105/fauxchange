@@ -16,6 +16,7 @@ none.
 | 8 | backend-dev (resumed, in parallel with handoff 9) | 2026-12-28 03:42 (to the minute) | 1 min 58 s | Follow-up for U-18: the `UNVERIFIED (U-18)` mark at the code that reads `limit`, item 31 in `docs/COMPATIBILITY.md`, and the counts and ranges that name the entries. Comments and docs only; commit `4342394`. Its report: must-pass set 197 of 197. | 0 | 161,457 (see note 5 on what the number covers) | 9 |
 | 9 | qa (resumed, in parallel with handoff 8) | 2026-12-28 03:42 (to the minute) | 1 min 33 s | The orchestrator's answers to its seven questions passed on (note 7). Follow-up for U-18: the docstrings of four tests of limits with leading zeros now name U-18; no assertion, expected value or marker changed; commit `d636f9f`. Its report: the 13 tests that need no server pass with the corrected spec; counts unchanged. | 0 | 140,259 (see note 5 on what the number covers) | 16 |
 | 10 | reviewer | 2026-12-28 03:47 (to the minute) | 15 min 14 s | `CHANGES_REQUESTED`. One blocking issue, and it is about the orchestrator's own step: U-18 was added to the spec after the owner's approval, and the owner has not approved the addition (`design.md:7`). No blocking issue in the code, the tests or the docs. 29 criteria unproven until the owner's `add()` and `depth()` exist. Its answer, word for word, is in `review-1.md`. Review round 1 of 3. | 0 | 218,237 | 121 |
+| 11 | reviewer (resumed) | 2026-12-28 04:12 (to the minute) | 1 min 32 s | `APPROVE`. The blocking issue of round 1 is closed by the owner's approval recorded under "Approvals". No new blocking issue. 29 criteria remain unproven until the owner's `add()` and `depth()` exist, so the ticket is not done. Its answer, word for word, is in `review-2.md`. Review round 2 of 3. | 0 | 262,028 (see note 5 on what the number covers) | 11 |
 
 ## Approvals
 
@@ -170,3 +171,20 @@ the owner, one line each, together with the spec, before the second approval.
    Changed after the reviewed commit, by the orchestrator: this log, `review-1.md` and
    `test-results.txt` were added, and two test counts were taken out of its own entry 59 in
    `docs/DECISIONS.md`, which the reviewer had noted. No file of an agent was changed.
+11. After handoff 11 the orchestrator acted on two of the reviewer's new notes. Its own
+   entry 58 in `docs/DECISIONS.md` said the U-18 addition would be reported to the owner at
+   the end; it now says that the owner approved it. And the tester's stand-in server (note
+   8), which existed only in the session's scratch directory, was copied to
+   `../fauxchange-worktrees/qa-stand-in-server/fake_fauxchange.py`, beside the repository
+   and outside it, so that it is still there when the owner rules on it. The other scratch
+   files the reviews cite (the patch files, the JUnit report, the lists of failed tests)
+   were not kept: they can be made again with `git diff c37ea3b a0a4c5c` and by running
+   the commands in `test-results.txt`.
+   Left for the owner, from the reviewer's notes: `review-1.md` and this log carry absolute
+   paths of this machine, which matters before any push; `CLAUDE.md` still gives the plain
+   `pytest tests/compat -v` command, which now reports 4 waiting failures; the CI workflow
+   has no pytest step; the convention for tests of spec rules that belong to no criterion
+   is not written down in the spec or in the tester's definition.
+   State at the end of the run: branch `ticket/0001-depth` holds the ticket, the spec, the
+   implementation, the tests, both reviews and this log. It is not merged, and nothing was
+   pushed. `main` is at `2885e5e`. The two worktrees and their branches still exist.
