@@ -36,6 +36,7 @@ none.
 | 2026-12-28, between 16:41 and 16:48 UTC | The merge of `ticket/0001-depth` into `main` while 29 criteria wait for the owner's `OrderBook::add()` and `OrderBook::depth()`. The owner had written: "ok yeah fix the repo and use the agent orchestration to work on the ticket to get it meeged once that is done". The orchestrator answered that the reviewer had approved, that only the owner's two methods were missing and that no agent may write them unless the owner asks for exactly that, and asked: "How do you want the ticket merged?" Three choices were offered: merge now with the criteria recorded as waiting; the owner writes the two methods first; the agents write them. | The owner chose "Merge now (Recommended)". |
 | 2026-12-28, about 17:06 UTC | The spec approved as it stands after the history was written again, which replaced the one commit id quoted in `design.md` (line 11, now `1a0e987`, the commit that holds the approved ticket) and nothing else in the ticket or the spec. Asked after the reviewer's note in round 3. The question named the old and the new id and ended: "Do you approve the spec as it stands, so the ticket can be merged into main?" | The owner chose "Approve and merge (Recommended)". |
 | 2026-12-28, shortly before 17:54 UTC | `OrderBook::add()` and `OrderBook::depth()` to be written now, by an agent. The owner's decision on Q-1 had kept both for the owner. The orchestrator read the instruction as the part of the two methods this ticket depends on (`design.md`, section 8) and told the owner so when the work started, with the offer to widen it. | "ok do the orderbook add and depth now and make sure everything gets commited and pushed" |
+| 2026-12-28, about 20:17 UTC | The merge of pull request 2 (`ticket/0001-depth`) into `main`, after review round 5 approved. The orchestrator had asked: "Want me to merge pull request 2 (branch `ticket/0001-depth`) into `main` with a local merge commit and push `main` to GitHub?" | "merge pr 2 aswell" |
 
 AC-39 to AC-46 were written after the first approval, from the decisions. They were shown to
 the owner, one line each, together with the spec, before the second approval.
@@ -447,3 +448,11 @@ the owner, one line each, together with the spec, before the second approval.
    State. `ticket/0001-depth` is pushed and pull request 2 is open. It is not merged: the
    owner's instruction names commit and push, and a merge into `main` waits for the owner's
    word.
+18. 2026-12-28, about 20:17 UTC: the merge. The owner answered the orchestrator's question
+   about pull request 2 with "merge pr 2 aswell" ("Approvals"). The orchestrator merges
+   `ticket/0001-depth`, at the commit that adds this note, into `main` with a merge commit
+   made locally and no fast-forward, as for pull request 1 (`docs/DECISIONS.md`, entry 65),
+   and pushes `main`. The commit that adds this note changes this log only and carries
+   `[skip ci]`; the push of `main` starts a CI run on the merge commit. The id of the merge
+   commit and the result of that run are in git and on GitHub, not in this log, which is
+   merged with them.
