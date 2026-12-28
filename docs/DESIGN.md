@@ -19,7 +19,11 @@ This document records the rules the code must follow and the decisions made so f
 roadmap is in [PLAN.md](PLAN.md). Built so far: the build, the common types, the engine
 interface, two REST endpoints (Phase 0), and the feed clients, the viewer and its DEMO mode
 (Phase V). The book-sync and verifier logic behind the viewer's live mode is specified by
-tests and not yet written. Sections below say which parts are built and which are planned.
+tests and not yet written. Also written: the handler for a third REST endpoint,
+`GET /api/v3/depth`, with the seeding of the order books it serves (ticket 0001-depth, taken
+ahead of Phase 2). It waits for two methods of the engine that the owner writes,
+`OrderBook::add()` and `OrderBook::depth()`: until they exist it cannot serve a book.
+Sections below say which parts are built and which are planned.
 
 ## Architecture rules
 
@@ -57,7 +61,7 @@ How each rule is enforced today:
 | 1 Deterministic | `tests/unit/engine/test_determinism.cpp` replays command streams and compares events and hashes. Fails until the engine exists. |
 | 2 No clock in the engine | The `OrderBook` interface takes no clock and no timestamps. `SystemClock` is the only code that reads `std::chrono::system_clock`. |
 | 3 I/O at the edges | The build: `fauxchange_engine` links only `fauxchange_common`, so it cannot include Boost, JSON, or logging headers. |
-| 4 Event log | Not built yet (Phase 1/2). The interface is already command in, events out. |
+| 4 Event log | Not built yet (Phase 1/2). The interface is already command in, events out. The rule binds once the log exists: that is the owner's decision for ticket 0001-depth. Until then the seeded books of `GET /api/v3/depth` are filled at start-up, before the server listens, by a fixed, ordered list of `add()` calls that passes through no log, because none exists. When the owner builds the log, seeding has to be routed through it. |
 | 5 Fixed point | `Price` and `Quantity` in `src/common/fixed_point.hpp`. The config loader rejects JSON numbers for decimal fields. |
 | 6 State hash | `OrderBook::state_hash()` is declared with its requirements; the body is Phase 1. |
 | 7 Checked API facts | Sources are cited in comments next to the code; open items carry `UNVERIFIED`. |
@@ -67,6 +71,7 @@ How each rule is enforced today:
 ```
 src/common/              fixed-point types, Clock interface, config
 src/engine/              order book, matching, balances   (owner-written; interface only so far)
+src/api/                 the seed orders and the order books behind GET /api/v3/depth
 src/api/rest/            REST handlers, signature checking, error mapping
 src/api/ws/              WebSocket stream server           (Phase 3)
 src/replay/              recorder, log format, fill model  (Phase 4; fill model is owner-written)
@@ -86,18 +91,23 @@ tools/capture/           records raw feed messages into a fixture file
 tests/unit/              Catch2 tests
 tests/fixtures/          recorded and hand-written market data the tests replay
 tests/compat/            Python tests running real client libraries against the server
-tests/conformance/       scripts diffing response shapes against the Spot Testnet (Phase 2)
+tests/conformance/       offline, automated black-box tests, written from a ticket and its spec
 bench/                   benchmark harness calling the engine directly, no network
 docs/                    PLAN.md, DESIGN.md, DECISIONS.md, FILL_MODEL.md, COMPATIBILITY.md
 config/                  example config files
 ```
+
+`tests/conformance` is the place of the offline, automated black-box tests; those of ticket
+0001-depth are among them. The comparison against the Spot Testnet that Phase 2 plans is
+separate work: it is run by hand, it is not written yet, and it gets a subdirectory of its
+own when it is written.
 
 The code builds as a handful of static libraries, and the link lines are the dependency
 rules. A library is usually one directory under `src/`; `src/feed` is split in two, the pure
 logic (`fauxchange_feed_core`) and the parts that do I/O (`fauxchange_feed`):
 
 ```
-fauxchange (main.cpp) ──> fauxchange_api ──> fauxchange_common
+fauxchange (main.cpp) ──> fauxchange_api ──> fauxchange_engine ──> fauxchange_common
                                     └─────> Boost (Asio, Beast), nlohmann/json
 bench ──────────────────> fauxchange_engine ──> fauxchange_common
 viewer ─────────────────> fauxchange_viewer ──> fauxchange_feed ──> fauxchange_feed_core ──> fauxchange_common
@@ -114,8 +124,9 @@ JSON parser, or the terminal even by accident.
 `fauxchange_common` uses nlohmann/json privately, for the config loader only. Nothing that
 links `fauxchange_common` can see JSON headers through it.
 
-The server binary does not link the engine yet. That wiring arrives with the order endpoints
-in Phase 2.
+The server binary links the engine through `fauxchange_api`, for the depth endpoint: the API
+layer fills order books at start-up and reads them. The dependency runs one way, and the
+engine includes nothing of the API layer. The order endpoints are still Phase 2.
 
 ## Data flow
 
@@ -124,8 +135,15 @@ Built today:
 ```
 HTTP request ──> HttpServer ──> Router ──> HTTP response
                                   │
-                                Clock
+                             Clock, Books
 ```
+
+`Books` (`src/api/books.hpp`) is the configured symbol names and, when the config has
+`seeded_books`, one `OrderBook` per symbol. The books are filled at start-up, before the
+server listens, and the router only reads them: `GET /api/v3/depth` writes out what
+`OrderBook::depth()` returns. A level is kept nowhere else. Until the owner has written
+`OrderBook::add()` and `OrderBook::depth()`, a server whose config has `seeded_books` and a
+symbol does not start, and a server without the key holds no book.
 
 Planned, once the engine and the order endpoints exist:
 
@@ -317,18 +335,19 @@ Unknown keys are errors, so a misspelled option fails at startup instead of bein
 | OpenSSL | 3.0 or newer; tested with 4.1 | system package; TLS for the feed clients, and HMAC-SHA256 from Phase 2 |
 | FTXUI | 7.0.3 | fetched at configure time, pinned by SHA-256; the viewer's terminal UI |
 
-Python (pytest, ccxt, python-binance) is used only under `tests/compat`, in its own virtual
-environment.
+Python (pytest, ccxt, python-binance) is used only by the tests under `tests/compat` and
+`tests/conformance`, in one virtual environment of its own, kept under `tests/compat`.
 
 ## Testing
 
 | Suite | What it checks | Command |
 |---|---|---|
 | Unit tests | `src/common`, the REST router and HTTP server, the feed clients against a loopback TLS server, the parser, config and fixtures, and the viewer's drawing and DEMO mode | `ctest --test-dir build -LE "engine\|feedspec"` |
-| Engine specification | The behavior Phase 1 must implement. Fails until then. | `ctest --test-dir build -L engine` |
+| Engine specification | The behavior Phase 1 must implement. Fails until then. The label also holds the unit tests of `GET /api/v3/depth` that go through `OrderBook::add()` and `OrderBook::depth()` (tags `[depth][engine]`); they fail until those two methods exist. | `ctest --test-dir build -L engine` |
 | Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Fails until Phase V is implemented. | `ctest --test-dir build -L feedspec` |
 | Compat tests | Unmodified ccxt and python-binance against the running server | `pytest tests/compat` |
-| Conformance (Phase 2) | Response shapes against the real Spot Testnet | — |
+| Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. They are in `tests/conformance`. Those marked `waits_for_engine` need a seeded book and fail until the owner's `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
+| Testnet comparison (Phase 2) | Response shapes against the real Spot Testnet. Separate work from the black-box tests: run by hand, not written yet, and it gets a subdirectory of its own when it is written. | — |
 | Sanitizers | All of the above under ASan and UBSan | configure with `-DFAUXCHANGE_SANITIZE=ON` |
 
 ## Decisions made in Phase 0
@@ -528,4 +547,5 @@ For the owner, mostly in Phase 1.
    requests, stamped with its own wall clock, will fail the `recvWindow` check unless the
    bot syncs its clock offset from `/time`. Many do; some do not. Decide before Phase 4.
 7. **Depth update ids.** Phase 3 needs a `lastUpdateId` that lines up between the depth
-   snapshot and the diff stream. The book does not track one yet.
+   snapshot and the diff stream. The book does not track one yet. Until then
+   `GET /api/v3/depth` reports a constant from the config.
