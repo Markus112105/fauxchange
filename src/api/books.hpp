@@ -6,9 +6,11 @@
 // The books are the only place a price level is kept. A level enters a book through
 // OrderBook::add() and leaves it through OrderBook::depth(), and through nothing else: there
 // is no second table, list or cache of levels, and nothing here stands in for either method.
-// Both are written by the project owner (CLAUDE.md). Until they exist, make_books() throws
-// the engine's NotImplemented for a config that has `seeded_books` and at least one symbol,
-// and the server does not start.
+// Both exist since 2026-12-28: add() for the kind of order a seed order is (a GTC limit order
+// that does not cross), and depth(). See the status at the top of engine/order_book.hpp. So
+// make_books() fills the books of a config that has `seeded_books`, and the server starts.
+// For every other kind of order add() still throws the engine's NotImplemented; no seed
+// order is of such a kind.
 //
 // Architecture rule 4 (one sequenced event log): no log exists yet. By the owner's decision
 // for ticket 0001-depth the rule binds once it does; until then the seed orders are applied
