@@ -342,7 +342,8 @@ components:
         returned."
 
         Accepted form: one or more ASCII digits. Leading zeros are allowed and do not
-        change the value. Values from 1 to 7500 are used as they are. Any larger value,
+        change the value: UNVERIFIED (U-18), the official docs do not say how a limit
+        written with leading zeros is read. Values from 1 to 7500 are used as they are. Any larger value,
         however many digits it has, is answered as 7500. Zero, an empty value, and
         everything that is not all digits are errors (see the 400 response).
       schema:
