@@ -143,8 +143,8 @@ def test_ac11_accepted_limit_returns_the_first_n_levels_of_each_side(servers, li
 def test_ac11_leading_zeros_do_not_change_the_value(servers, written, value):
     """AC-11 (design 5.2): `limit=007` is answered as 7 and `limit=0100` as 100.
 
-    UNVERIFIED: the official docs say nothing of leading zeros. Design 5.2 and `openapi.yaml`
-    state the behavior; section 10 has no entry of its own for it.
+    UNVERIFIED U-18: the official docs do not say how a `limit` written with leading zeros is
+    read. Design 5.2 and `openapi.yaml` state the behavior.
     """
     body = assert_snapshot(servers["A"].get(depth("BTCUSDT", written)), "A", "BTCUSDT", value)
 
@@ -259,7 +259,8 @@ def test_ac11_ac13_extra_evidence_without_a_book_no_limit_of_digits_is_refused_a
 
     On N1, `symbol=BTCUSDT` with a limit above the maximum gets E-6 (-1112), not E-4: "it
     shows only that a limit above the maximum is not refused as a limit". The same holds for
-    accepted limits. UNVERIFIED U-17, U-11 (the answer E-6), U-5 (the oversized values).
+    accepted limits. UNVERIFIED U-17, U-11 (the answer E-6), U-5 (the oversized values),
+    U-18 (`007`).
     """
     assert_error(servers["N1"].get(depth("BTCUSDT", limit)), E6)
 
@@ -317,7 +318,7 @@ def test_ac14_ac15_ac16_other_malformed_limits_get_minus_1130(servers, limit):
 
     Zero with leading zeros, a sign, an exponent, a hexadecimal prefix, a trailing letter, a
     digit-group separator, digits that are not ASCII, a space: all with a seeded symbol.
-    UNVERIFIED U-6, U-11.
+    UNVERIFIED U-6, U-11; U-18 for `00` and `000`, which are read as zero.
     """
     assert_error(servers["A"].get(depth("BTCUSDT", limit)), E4)
 
@@ -391,7 +392,8 @@ def test_ac14_ac15_ac16_extra_evidence_other_malformed_limits_without_a_book(ser
     """Extra evidence for AC-14 to AC-16, not the criteria (design 5.2, 6.7): E-4 on N1.
 
     The values of design 5.2 that are not accepted limits, sent with the configured symbol
-    BTCUSDT to a server without a book. UNVERIFIED U-6, U-11, U-13.
+    BTCUSDT to a server without a book. UNVERIFIED U-6, U-11, U-13; U-18 for `00` and `000`,
+    which are read as zero.
     """
     assert_error(servers["N1"].get(depth("BTCUSDT", limit)), E4)
 
