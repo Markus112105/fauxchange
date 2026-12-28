@@ -4,7 +4,7 @@
 //
 // Expected values are those of tickets/0001-depth/design.md: sections 3 (the bodies), 4 (the
 // errors and their order) and 5 (the edge cases). Most of them rest on choices the official
-// docs do not settle; section 10 of the design lists them as U-1 to U-17.
+// docs do not settle; section 10 of the design lists them as U-1 to U-18.
 //
 // No test case here calls a method of OrderBook. The routers below are given books that hold
 // none: built from a config without `seeded_books`, or from one without symbols. The 200

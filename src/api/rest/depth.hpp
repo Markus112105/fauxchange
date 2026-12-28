@@ -70,6 +70,10 @@ struct LimitParse {
 /// UNVERIFIED (U-5): a value too large for an integer type is treated like any other value
 /// above 7500. The docs' sentence about values above 7500 names no upper end, and they also
 /// define -1018 PARAM_OVERFLOW without saying which request returns it.
+/// UNVERIFIED (U-18): a `limit` written with leading zeros is read in base ten, so the zeros
+/// do not change the value: `007` is 7, `0100` is 100, and `00` is zero. The docs give the
+/// type of `limit` as INT; the sections read for this ticket say nothing about the written
+/// form of an INT parameter.
 [[nodiscard]] LimitParse parse_limit(std::string_view text) noexcept;
 
 /// The body of a 200 response: compact JSON with the members `lastUpdateId`, `bids`, `asks`,
