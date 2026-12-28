@@ -103,8 +103,10 @@ fauxchange does not have. This is a fact about that version, taken from reading 
 library's source; no call was run to find it. The ccxt test of `GET /api/v3/depth` goes
 through ccxt's endpoint method, `public_get_depth`, as the ping and time tests go through
 `public_get_ping` and `public_get_time`. That test and the python-binance one
-(`get_order_book`) need a seeded book, so both wait for the owner's code like the endpoint
-itself; neither call is claimed to work yet.
+(`get_order_book`) need a seeded book. The server can build one since 2026-12-28, when the
+two engine methods the endpoint goes through were written (see the table below). The two
+tests had not been run against such a server when this was written, so neither call is
+claimed to work yet.
 
 ## REST endpoints
 
@@ -113,7 +115,7 @@ itself; neither call is claimed to work yet.
 | `GET /api/v3/ping` | none | 0 | working | Returns `{}` |
 | `GET /api/v3/time` | none | 0 | working | Returns `{"serverTime": <ms>}` |
 | `GET /api/v3/exchangeInfo` | none | 2 | planned | |
-| `GET /api/v3/depth` | none | 2 | waiting | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server does not start until `OrderBook::add()` and `OrderBook::depth()` exist. Taken ahead of its phase (ticket 0001-depth). |
+| `GET /api/v3/depth` | none | 2 | waiting | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28, written by a coding agent at the owner's request. The status stays `waiting` until the client-library tests have been run against a seeded server. Taken ahead of its phase (ticket 0001-depth). |
 | `GET /api/v3/trades` | none | 2 | planned | |
 | `GET /api/v3/ticker/bookTicker` | none | 2 | planned | |
 | `POST /api/v3/order` | TRADE | 2 | planned | LIMIT and MARKET; GTC, IOC, FOK |
@@ -363,8 +365,9 @@ the code comments. No response was recorded to settle any of them.
 from a ticket and its spec, which talk to a fauxchange server over HTTP on the loopback
 interface and to nothing else. Those of ticket 0001-depth, for `GET /api/v3/depth`, are among
 them. Run them with `tests/compat/.venv/bin/python -m pytest tests/conformance -v`. The tests
-marked `waits_for_engine` need a seeded order book and fail until the owner's
-`OrderBook::add()` and `OrderBook::depth()` exist.
+marked `waits_for_engine` need a seeded order book, which the server can build since
+2026-12-28, when `OrderBook::add()` (for limit orders that rest without trading) and
+`OrderBook::depth()` were written.
 
 The comparison against the Binance Spot Testnet is separate work: sending the same request
 to the Testnet and to fauxchange and comparing the response shapes (keys and types, not

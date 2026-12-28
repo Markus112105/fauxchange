@@ -97,15 +97,17 @@ This connects to the configured exchange. See `./build/bin/capture --help`.
 ### Tests
 
 ```sh
-ctest --test-dir build -LE "engine|feedspec" --output-on-failure   # everything that passes today
+ctest --test-dir build -LE "engine|feedspec" --output-on-failure   # everything that must pass today
 ctest --test-dir build -L feedspec                                 # book sync and verifier specification
 ctest --test-dir build -L engine                                   # matching engine specification
 ```
 
-The last two fail on purpose. Each of those tests describes code that is not written yet and
-fails with a `TODO` message that says so. The `engine` label also holds the unit tests of
-`GET /api/v3/depth` that need a seeded order book (see below); they fail the same way until
-the engine's `OrderBook::add()` and `OrderBook::depth()` are written.
+The last two fail on purpose. Almost every test in them describes code that is not written
+yet and fails with a `TODO` message that says so. The exceptions are under the `engine`
+label. It also holds the unit tests of `GET /api/v3/depth` that need a seeded order book (see
+below), and those pass: the two engine methods they go through, `OrderBook::add()` for limit
+orders that rest without trading and `OrderBook::depth()`, exist. The one test of the engine
+specification that needs nothing but those two passes as well.
 
 ## How it is meant to work
 
@@ -155,12 +157,14 @@ that starts a server with seeded books is:
 ./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc
 ```
 
-**Today that command exits with an error.** The books are filled through `OrderBook::add()`
-and read through `OrderBook::depth()`, two methods of the matching engine that the project
-owner has not written yet. Until both exist, a server whose config has `seeded_books` does
-not start, and no order book has been served. Without the key the server starts, holds no
-order book, and answers a depth request for a configured symbol with error `-1112`, "No
-orders on book for symbol."
+That command starts a server that answers `GET /api/v3/depth?symbol=BTCUSDT` with the seeded
+book. The books are filled through `OrderBook::add()` and read through `OrderBook::depth()`,
+two methods of the matching engine. Both exist for exactly this: `add()` takes a limit order
+that rests without trading, which is what every seed order is, and stops with a `TODO`
+message on every other kind of order. Nothing matches orders yet; the rest of the engine is
+the project owner's to write (`src/engine/README.md` says what is written and by whom). Without
+the key the server starts, holds no order book, and answers a depth request for a configured
+symbol with error `-1112`, "No orders on book for symbol."
 
 Client-library tests for that skeleton (needs Python 3):
 
@@ -177,9 +181,9 @@ same Python environment:
 tests/compat/.venv/bin/python -m pytest tests/conformance -v
 ```
 
-In both directories the tests marked `waits_for_engine` need a seeded order book. They fail
-until `OrderBook::add()` and `OrderBook::depth()` exist; add `-m "not waits_for_engine"` to
-either command to run only the tests that pass today.
+In both directories the tests marked `waits_for_engine` need a seeded order book, which a
+server can build now that `OrderBook::add()` and `OrderBook::depth()` exist; add
+`-m "not waits_for_engine"` to either command to run only the tests that need no seeded book.
 
 ## Documentation
 

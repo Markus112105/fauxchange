@@ -42,9 +42,11 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
 - [x] `src/common`: fixed-point `Price` and `Quantity` with decimal-string conversion;
       `Clock` interface with `SystemClock` and `VirtualClock`; config loader
 - [x] `src/engine`: `Order`, `Trade`, `Side`, `OrderType`, `TimeInForce`, event types, and
-      the `OrderBook` interface. Method bodies throw `NotImplemented`.
+      the `OrderBook` interface. Method bodies throw `NotImplemented`. Since 2026-12-28 two
+      do not: `depth()` is written, and `add()` is written for limit orders that rest
+      without trading (see Phase 1).
 - [x] `tests/unit/engine`: the engine specification as Catch2 tests. They compile and fail
-      with a TODO message.
+      with a TODO message. Since 2026-12-28 one test case passes (see Phase 1).
 - [x] HTTP server with `GET /api/v3/ping` and `GET /api/v3/time`, unit tests for each, and
       compat tests using ccxt and python-binance
 - [x] `bench/` harness skeleton that reports the engine as unimplemented
@@ -241,6 +243,21 @@ table is in the README.
 Run one file's worth at a time with a tag, for example `./build/bin/unit_tests "[book]"`.
 The tags are `[book]`, `[matching]`, `[market]`, `[tif]`, `[cancel]`, `[determinism]`.
 
+**Already written, and not by the owner (2026-12-28).** The owner asked for
+`OrderBook::add()` and `OrderBook::depth()`, which `GET /api/v3/depth` needs, and a coding
+agent wrote them. The request was read narrowly. `add()` handles one kind of order: a GTC
+limit order that does not cross, with a positive price, a positive quantity and an id the
+book has not accepted before. `depth()` is complete. The data members they use are
+provisional. Everything else still waits for the owner and throws `NotImplemented`: every
+other call of `add()` (market orders, IOC and FOK, a crossing limit order, and the
+validation of price, quantity and id), and `cancel()`, `best_bid()`, `best_ask()` and
+`state_hash()`. Nothing matches orders yet, and no box above is ticked by this. Of the
+engine specification, one test case passes
+("depth lists levels best first and stops at the requested count"); the others fail on
+`NotImplemented`. In one of those, a cancel test, a later comparison fails as well, because
+the cancel before it did not happen. The owner may rewrite all of it; the status comment in
+`src/engine/order_book.hpp` says what is there.
+
 **Not covered by the Phase 0 tests** (decide, then add tests): self-trade handling, order
 validation and the `RejectReason` values, symbol filters, balances, query order, and whether
 balances are part of `OrderBook::state_hash()` or hashed by a separate component. The open
@@ -273,7 +290,9 @@ Why: the owner chose this goal as the first ticket to run through the ticket wor
 The owner's request for this work asks to "run one ticket through it" and names this goal
 under "FIRST TICKET". The order of work is otherwise unchanged, and no other item of
 Phases 1 to 6 is opened by it. The endpoint depends on `OrderBook::add()` for orders that
-do not cross and on `OrderBook::depth()`, which the owner writes.
+do not cross and on `OrderBook::depth()`. Both were the owner's to write; on 2026-12-28 the
+owner asked for them, and a coding agent wrote that part of the engine and no other (see
+Phase 1).
 
 **Done when:** unmodified ccxt and python-binance scripts can place, query, and cancel an
 order against localhost, and the diffs of the comparison against the Spot Testnet for these
@@ -307,18 +326,21 @@ endpoints are clean or have documented exceptions.
   `binance/binance-spot-api-docs`. Nothing this endpoint uses had changed since `bbc11e7`.
 - Written: the depth handler, the config key `seeded_books`, and the seeding that fills one
   order book per configured symbol at start-up.
-- None of it can run with a book until `OrderBook::add()` and `OrderBook::depth()` exist.
-  Until then a server whose config has `seeded_books` and at least one symbol does not
-  start: it exits with status 1 before it listens, with the engine's `NotImplemented`
-  message. A server without the key starts, holds no book, and answers `-1112` for a
-  configured symbol.
-- Unit tests that wait: the test cases tagged `[depth][engine]`
-  (`tests/unit/api/test_depth_seeded.cpp`). They are in the CTest label `engine`, outside
-  the must-pass set, and fail on `NotImplemented` from `OrderBook::add`. The other unit
-  tests of the ticket (`./build/bin/unit_tests "[depth]~[engine]"`) call no method of
-  `OrderBook` and are in the must-pass set.
-- Black-box tests that wait: those marked `waits_for_engine`, in `tests/conformance` and in
-  `tests/compat`. Each needs a server started with `seeded_books`.
+- It runs with a book since 2026-12-28, when `OrderBook::add()` (for limit orders that rest
+  without trading) and `OrderBook::depth()` were written at the owner's request (see
+  Phase 1). Until then a server whose config has `seeded_books` and at least one symbol did
+  not start: it exited with status 1 before it listened, with the engine's `NotImplemented`
+  message. Now it starts with its books filled. A server without the key starts, holds no
+  book, and answers `-1112` for a configured symbol.
+- Unit tests that waited: the test cases tagged `[depth][engine]`
+  (`tests/unit/api/test_depth_seeded.cpp`). Until 2026-12-28 they failed on
+  `NotImplemented` from `OrderBook::add`; they pass since. They are still in the CTest
+  label `engine`, outside the must-pass set. The other unit tests of the ticket
+  (`./build/bin/unit_tests "[depth]~[engine]"`) call no method of `OrderBook` and are in
+  the must-pass set.
+- Black-box tests that waited: those marked `waits_for_engine`, in `tests/conformance` and
+  in `tests/compat`. Each needs a server started with `seeded_books`, which starts since
+  2026-12-28.
 - What the endpoint does where the official docs settle nothing is `UNVERIFIED`: the error
   for each kind of bad request and its HTTP status, among other things. The list is in
   [COMPATIBILITY.md](COMPATIBILITY.md#unverified), items 14 to 31.
