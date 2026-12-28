@@ -28,9 +28,12 @@ The order-book tests (`test_depth_ccxt.py`, `test_depth_python_binance.py`, tick
 could not start until `OrderBook::add()` and `OrderBook::depth()` existed, so the tests
 marked `waits_for_engine` could not pass until then. That was the expected state: they were
 not skipped and not made to pass by other means. Both methods were written on 2026-12-28, and
-the marked tests pass since: on macOS, on 2026-12-28, every test of this directory passed; no
-run was made on Linux. The marker keeps its name and marks the tests that need a seeded book.
-What must pass today is the whole directory:
+the marked tests pass since. CI runs this directory and `tests/conformance` on Linux and on
+macOS for every pull request and every push to `main`
+([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), step "Black-box tests"); the
+first run with that step, on 2026-12-28, passed with every test passing on both. The marker
+keeps its name and marks the tests that need a seeded book. What must pass today is the whole
+directory:
 
 ```sh
 tests/compat/.venv/bin/python -m pytest tests/compat -v
