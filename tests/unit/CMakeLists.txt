@@ -1,6 +1,7 @@
 add_executable(unit_tests
   api/test_http_server.cpp
   api/test_rest_router.cpp
+  api/test_seed_orders.cpp
   common/test_clock.cpp
   common/test_config.cpp
   common/test_fixed_point.cpp
