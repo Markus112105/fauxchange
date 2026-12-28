@@ -346,7 +346,7 @@ Python (pytest, ccxt, python-binance) is used only by the tests under `tests/com
 | Engine specification | The behavior Phase 1 must implement. Fails until then. The label also holds the unit tests of `GET /api/v3/depth` that go through `OrderBook::add()` and `OrderBook::depth()` (tags `[depth][engine]`); they fail until those two methods exist. | `ctest --test-dir build -L engine` |
 | Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Fails until Phase V is implemented. | `ctest --test-dir build -L feedspec` |
 | Compat tests | Unmodified ccxt and python-binance against the running server | `pytest tests/compat` |
-| Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. They are in `tests/conformance`. Those marked `waits_for_engine` need a seeded book and fail until the owner's `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
+| Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. Their place is `tests/conformance`; those of ticket 0001-depth are among them. Those marked `waits_for_engine` need a seeded book and fail until the owner's `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
 | Testnet comparison (Phase 2) | Response shapes against the real Spot Testnet. Separate work from the black-box tests: run by hand, not written yet, and it gets a subdirectory of its own when it is written. | — |
 | Sanitizers | All of the above under ASan and UBSan | configure with `-DFAUXCHANGE_SANITIZE=ON` |
 
