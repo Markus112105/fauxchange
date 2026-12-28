@@ -48,8 +48,10 @@ jobs:
           -DFAUXCHANGE_SANITIZE="$SANITIZE"
           -DFAUXCHANGE_WERROR=ON
 
+      # One compile per core. With the Makefile generator a bare --parallel starts every
+      # compile at once: the Linux sanitizer job started 125 and the runner shut down.
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       # No test connects to a real exchange: the feed tests use a loopback TLS server and the
       # recorded files in tests/fixtures.
