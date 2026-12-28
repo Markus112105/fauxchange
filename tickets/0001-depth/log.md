@@ -10,6 +10,8 @@ none.
 | 2 | product-manager | 2026-12-27 22:20:33 | 13 min 45 s | `ticket.md` revised to record the owner's approval and eight decisions. AC-1 to AC-38 keep their numbers and text, except the pointer at the end of AC-3. AC-39 to AC-46 added from the decisions. 46 criteria, no open question. | 0 | 163,440 | 32 |
 | 3 | architect | 2026-12-27 22:35:22 | 57 min 0 s | `openapi.yaml` and `design.md` written. All 46 criteria addressed; AC-32 not specified, pending OQ-2. Three open questions for the owner (OQ-1 architecture rule 4, OQ-2 the ccxt call of AC-32, OQ-3 the account on seed orders). 17 behaviors marked `UNVERIFIED` (U-1 to U-17). Checked by the orchestrator (note 4). Waiting for the owner's answers and approval; not committed. | 0 | 165,194 | 151 |
 | 4 | architect (resumed) | 2026-12-28 02:39 (see note 5) | 2 min 28 s | The owner's three answers and the approval recorded in `design.md`: a status line, section 9, AC-32 specified in full, and the passages that had called a point open. One line added to the documentation list (ccxt's `fetch_order_book` is not supported yet). `openapi.yaml` unchanged. Checked by the orchestrator (note 5). | 0 | 200,238 (see note 5) | 24 |
+| 5 | backend-dev (in parallel with handoff 6) | 2026-12-28 02:44:33 | 28 min 52 s | Implementation, unit tests and the documentation of design 7.5, in 8 commits on `ticket/0001-depth-dev` (`ac65c70` to `0cf0c85`). Its report: clean `-Werror` build; must-pass set 197 of 197 (161 before, 36 new); label `engine` 59 of 59 failing (the 45 of the engine specification and 14 new waiting cases, each on `NotImplemented` from `OrderBook::add`); label `feedspec` 101 of 101 failing as before; existing client-library tests 8 of 8. No spec question. Nothing under `src/engine` changed (checked by the orchestrator, note 6). | 0 | 136,624 | 81 |
+| 6 | qa (in parallel with handoff 5) | 2026-12-28 02:44:33 | 49 min 9 s | Black-box tests in 10 commits on `ticket/0001-depth-qa` (`5d670ec` to `8330cfc`): 641 tests in `tests/conformance` (356 marked `waits_for_engine`, 475 marked `unverified`) and 6 new tests in `tests/compat` (4 marked `waits_for_engine`); `tests/conformance/README.md` rewritten for AC-45. Its report, against the server binary from before the ticket: conformance 610 failed and 31 passed, compat 6 failed and 8 passed, every failure because that binary has no depth endpoint and rejects `seeded_books`, except AC-37, which needs a build in the checkout. No test written for AC-35, AC-36, AC-38, AC-39, AC-40, AC-45, AC-46 (reviewer's). Seven questions (note 7). It also wrote a throwaway stand-in server outside the repository to check its tests (note 8). | 0 | 118,317 | 96 |
 
 ## Approvals
 
@@ -63,3 +65,63 @@ the owner, one line each, together with the spec, before the second approval.
    rows, no mismatch. The sentence at the top of `design.md` that asks for that
    recomputation "before the spec is approved" was left as the owner read it; note 4 records
    that it was done before the approval.
+6. Handoffs 5 and 6 ran in two git worktrees created from the spec commit `c37ea3b`, in a
+   directory beside the repository (`../fauxchange-worktrees/0001-depth-dev` on branch
+   `ticket/0001-depth-dev`, `../fauxchange-worktrees/0001-depth-qa` on branch
+   `ticket/0001-depth-qa`), so that neither checkout held the other's work and a search from
+   the main checkout could reach neither. Both agents were started in one step at
+   02:44:33 UTC. The orchestrator configured the build directory in the developer's worktree
+   beforehand, with the machine's header workaround and the dependency sources already on
+   disk; nothing was downloaded. After handoff 5 the orchestrator checked the developer's
+   branch with `git diff --name-only c37ea3b`: no file under `src/engine`, `src/replay`,
+   `src/feed`, `src/viewer`, `tests/unit/engine`, `tests/unit/feed`, `tests/conformance`,
+   `tests/compat`, `tests/fixtures`, `tickets`, `.claude` or `.github` changed, nor
+   `CLAUDE.md`; in the existing test files the only removed line is a comment in
+   `tests/unit/CMakeLists.txt` that was reworded.
+7. The tester's seven questions after handoff 6, and how the orchestrator settled each from
+   the spec. None needed the owner.
+   1. Byte checks. Design 6.8 says bodies are compared as bytes "only for AC-13, AC-26, AC-27,
+      AC-28 and AC-44". The tests also check the bytes that design section 3 and AC-24 fix
+      themselves (compact bodies, member order, the exact error bodies, the body prefix of
+      AC-3). Kept: those are stated in the spec, and the sentence in 6.8 is about comparing
+      one response with another.
+   2. AC-37 runs `./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc`
+      from the repository root on port 8080 and ignores `FAUXCHANGE_BIN`. Kept: design 6.2
+      says so in these words.
+   3. Which field a config error names when `seeded_books` lacks a member or has an extra
+      one. The spec does not say. The tests require only `config: seeded_books` at the start,
+      which holds under either reading. Kept. A gap in the spec, without effect on a test.
+   4. Leading zeros in `limit` (design 5.2: `007` is read as 7). The docs are not quoted for
+      it and design section 10 has no entry. A gap in the spec's `UNVERIFIED` list; see the
+      later rows of the table for how it was handled.
+   5. Design 5.3, "a value of several thousand characters": no length is fixed, so no test.
+      Kept.
+   6. The marker `unverified` on the 404 and 405 tests of AC-30 and AC-31, which name items
+      of `docs/COMPATIBILITY.md` and not a U-number. Kept: design 4.1 marks that behavior
+      `UNVERIFIED` by pointing at the same items.
+   7. Tests of the config rules (design 5.5, 6.3) and the query-string rules (5.1) cover no
+      acceptance criterion of their own. Each is filed under the criterion that depends on
+      the rule and says so in its docstring ("not the criterion itself"). Kept, and passed
+      to the reviewer as a point to judge.
+8. The tester's stand-in server. To check that its tests fail only for the right reasons, the
+   tester wrote a Python program outside the repository
+   (`/private/tmp/claude-501/s/443704912906/scratchpad/fake/fake_fauxchange.py`, 273 lines)
+   and ran its tests against it, including 17 runs with one deliberate fault each. It was
+   not asked to. The orchestrator read the file: it is an HTTP server that parses the
+   request as the spec says and answers a depth request with the first N entries of the
+   expected-level lists that the tests' own module computes from design 6.4. It has no order
+   book: no `add()`, no matching, no summing of quantities, no sorting. It is not committed,
+   no expected value comes from it, and nothing in the repository refers to it. It is
+   recorded here because the owner-written code rule forbids working around missing owner
+   code with a substitute, and whether a test double of this kind falls under that rule is
+   the owner's to say. The file was left where it is so the owner can read it.
+   The orchestrator also checked the tester's 97 tool calls from the session's record of
+   them: it read 15 files, all of them the ticket, the spec, `docs/COMPATIBILITY.md`, the
+   example config, and files under `tests/compat`, `tests/conformance` and `tests/fixtures`;
+   it made no search call; no command reads a file under `src`, `tests/unit`, `tools` or
+   `bench`, or names the developer's worktree. One command names `src` and `tests/unit`: as
+   path arguments of `git diff --name-only c37ea3b HEAD`, which lists the files its own
+   commits changed there (none). Its other `git diff` calls also compare its own work with
+   `c37ea3b`. The check covers what the tool calls name, which is all the record holds. The session scratch directory was shared by both agents, which the
+   orchestrator had not thought of: the developer left copies of two CMake files and its
+   test output there. The record shows no call of the tester that reads them.
