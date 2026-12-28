@@ -20,12 +20,17 @@ target_link_libraries(fauxchange_engine
   PRIVATE fauxchange_warnings)
 
 # api: the Binance-compatible REST layer (WebSocket streams join it in Phase 3). This is
-# where HTTP and JSON live.
+# where HTTP and JSON live. It links the engine for GET /api/v3/depth, which fills order books
+# at start-up and reads them. The dependency runs one way: the engine includes nothing of the
+# API layer.
 add_library(fauxchange_api STATIC
+  api/books.cpp
+  api/rest/depth.cpp
   api/rest/http_server.cpp
-  api/rest/router.cpp)
+  api/rest/router.cpp
+  api/seed_orders.cpp)
 target_link_libraries(fauxchange_api
-  PUBLIC fauxchange_common Boost::headers Threads::Threads
+  PUBLIC fauxchange_common fauxchange_engine Boost::headers Threads::Threads
   PRIVATE fauxchange_warnings nlohmann_json::nlohmann_json)
 
 # feed_core: the local order book and its verifier. Pure logic with the same rule as the

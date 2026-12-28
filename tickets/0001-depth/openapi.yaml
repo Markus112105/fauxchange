@@ -1,0 +1,435 @@
+openapi: 3.0.3
+
+# Ticket 0001-depth. Read together with design.md in this directory: that file gives the
+# sources, the order of checks, the seeded data behind the examples, and the list of what is
+# UNVERIFIED. Where the two files disagree, that is a defect of the spec: stop and report it.
+#
+# Every example below is the answer of a server started with "start-up input A" of
+# design.md section 6.2 (seed 42, last_update_id 730214, symbols BTCUSDT and ETHUSDT), except
+# the example named noBook, which needs "start-up input N1" (the same symbols, no seed).
+#
+# An example or response marked x-fauxchange-unverified rests on a choice the official
+# Binance Spot API docs do not settle. The value names the entry in design.md section 10.
+
+info:
+  title: fauxchange Spot REST API, GET /api/v3/depth
+  version: "0001-depth"
+  description: |
+    An order book snapshot for one symbol, in the shape the official Binance Spot API docs
+    give for `GET /api/v3/depth` (rest-api.md, "Order book", read 2026-12-27).
+
+    fauxchange is an independent project. It is not affiliated with Binance or any other
+    exchange.
+
+    What this endpoint serves: the books a server builds at start-up from the `seeded_books`
+    key of its config file (design.md, section 6). Nothing changes a book afterwards.
+
+    State on the day this was written: the books are filled through `OrderBook::add()` and
+    read through `OrderBook::depth()`, which the project owner has not written yet. Until
+    both exist, a server whose config has `seeded_books` does not start, so no 200 response
+    of this file can be observed. The error responses that need no book can.
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: >-
+      The address in config/fauxchange.seeded.example.jsonc. Plain HTTP on loopback only.
+      Tests use a free port of their own.
+
+tags:
+  - name: market-data
+    description: Public market data. No API key, no signature.
+
+paths:
+  /api/v3/depth:
+    get:
+      tags: [market-data]
+      operationId: getDepth
+      summary: Order book snapshot for one symbol
+      description: |
+        Returns up to `limit` price levels of each side of the symbol's book, best level
+        first: bids from the highest price down, asks from the lowest price up.
+
+        Order of checks when a request is wrong in more than one way (design.md, 4.2).
+        The first check that fails decides the answer, and exactly one error is returned:
+
+        1. `symbol` or `limit` is sent more than once: -1101.
+        2. `symbol` is not sent, or is empty: -1102.
+        3. `limit` is sent and empty: -1105. `limit` is sent and is not a string of ASCII
+           digits, or its value is zero: -1130.
+        4. `symbol` is not one of the configured symbols, compared byte for byte: -1121.
+        5. The server holds no book for the symbol (it was started without `seeded_books`):
+           -1112.
+
+        Every other query parameter is ignored, `symbolStatus` included, which the official
+        docs list for this endpoint and fauxchange does not implement.
+
+        Both the 200 body and the error body are compact JSON: no whitespace outside
+        strings, members in the order shown in the examples.
+      parameters:
+        - $ref: "#/components/parameters/symbol"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: |
+            The snapshot. The response header is exactly
+            `Content-Type: application/json;charset=UTF-8`.
+
+            Each side holds `min(effective limit, levels the book holds on that side)`
+            levels, where the effective limit is 100 without `limit`, the value of `limit`
+            from 1 to 7500, and 7500 for any larger value.
+
+            Cases that cannot be written out here because of their size, all on BTCUSDT
+            (7700 bids and 7600 asks under start-up input A; design.md, 6.4 and 6.5):
+
+            - no `limit`: the first 100 levels of each side;
+            - `limit=7500`: the first 7500 levels of each side;
+            - `limit=7501` and `limit=100000000000000000000000000000` (30 digits): the same
+              body as `limit=7500`. The first is documented. The second is UNVERIFIED (U-5).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DepthSnapshot"
+              examples:
+                limit1:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=1"
+                  value:
+                    lastUpdateId: 730214
+                    bids:
+                      - ["10000.42000000", "0.00295000"]
+                    asks:
+                      - ["10000.59000000", "0.05295000"]
+                limit5:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=5"
+                  value:
+                    lastUpdateId: 730214
+                    bids:
+                      - ["10000.42000000", "0.00295000"]
+                      - ["10000.37000000", "0.08214000"]
+                      - ["10000.36000000", "0.06133000"]
+                      - ["10000.32000000", "0.04052000"]
+                      - ["10000.28000000", "0.01971000"]
+                    asks:
+                      - ["10000.59000000", "0.05295000"]
+                      - ["10000.60000000", "0.08866000"]
+                      - ["10000.63000000", "0.02437000"]
+                      - ["10000.67000000", "0.06008000"]
+                      - ["10000.71000000", "0.09579000"]
+                wholeBookNoLimit:
+                  summary: >-
+                    GET /api/v3/depth?symbol=ETHUSDT (the default limit of 100 is larger
+                    than the book: all 40 bids and all 25 asks, nothing added)
+                  value:
+                    lastUpdateId: 730214
+                    bids:
+                      - ["10000.41000000", "0.13040000"]
+                      - ["10000.39000000", "0.92230000"]
+                      - ["10000.35000000", "0.71420000"]
+                      - ["10000.31000000", "0.50610000"]
+                      - ["10000.30000000", "0.29800000"]
+                      - ["10000.26000000", "0.08990000"]
+                      - ["10000.24000000", "0.88180000"]
+                      - ["10000.20000000", "0.67370000"]
+                      - ["10000.16000000", "0.46560000"]
+                      - ["10000.15000000", "0.25750000"]
+                      - ["10000.11000000", "0.04940000"]
+                      - ["10000.09000000", "0.84130000"]
+                      - ["10000.05000000", "0.63320000"]
+                      - ["10000.01000000", "0.42510000"]
+                      - ["10000.00000000", "0.21700000"]
+                      - ["9999.96000000", "0.00890000"]
+                      - ["9999.94000000", "0.80080000"]
+                      - ["9999.90000000", "0.59270000"]
+                      - ["9999.86000000", "0.38460000"]
+                      - ["9999.85000000", "0.17650000"]
+                      - ["9999.80000000", "0.96840000"]
+                      - ["9999.79000000", "0.76030000"]
+                      - ["9999.75000000", "0.55220000"]
+                      - ["9999.71000000", "0.34410000"]
+                      - ["9999.70000000", "0.13600000"]
+                      - ["9999.65000000", "0.92790000"]
+                      - ["9999.64000000", "0.71980000"]
+                      - ["9999.60000000", "0.51170000"]
+                      - ["9999.56000000", "0.30360000"]
+                      - ["9999.55000000", "0.09550000"]
+                      - ["9999.50000000", "0.88740000"]
+                      - ["9999.49000000", "0.67930000"]
+                      - ["9999.45000000", "0.47120000"]
+                      - ["9999.41000000", "0.26310000"]
+                      - ["9999.40000000", "0.05500000"]
+                      - ["9999.35000000", "0.84690000"]
+                      - ["9999.34000000", "0.63880000"]
+                      - ["9999.30000000", "0.43070000"]
+                      - ["9999.26000000", "0.22260000"]
+                      - ["9999.25000000", "0.01450000"]
+                    asks:
+                      - ["10000.46000000", "0.63040000"]
+                      - ["10000.50000000", "0.98750000"]
+                      - ["10000.53000000", "0.34460000"]
+                      - ["10000.57000000", "0.70170000"]
+                      - ["10000.60000000", "0.05880000"]
+                      - ["10000.61000000", "0.41590000"]
+                      - ["10000.65000000", "0.77300000"]
+                      - ["10000.68000000", "0.13010000"]
+                      - ["10000.72000000", "0.48720000"]
+                      - ["10000.73000000", "0.84430000"]
+                      - ["10000.76000000", "0.20140000"]
+                      - ["10000.80000000", "0.55850000"]
+                      - ["10000.84000000", "0.91560000"]
+                      - ["10000.87000000", "0.27270000"]
+                      - ["10000.88000000", "0.62980000"]
+                      - ["10000.92000000", "0.98690000"]
+                      - ["10000.95000000", "0.34400000"]
+                      - ["10000.99000000", "0.70110000"]
+                      - ["10001.02000000", "0.05820000"]
+                      - ["10001.03000000", "0.41530000"]
+                      - ["10001.07000000", "0.77240000"]
+                      - ["10001.10000000", "0.12950000"]
+                      - ["10001.14000000", "0.48660000"]
+                      - ["10001.15000000", "0.84370000"]
+                      - ["10001.18000000", "0.20080000"]
+        "400":
+          description: |
+            The request is refused. The response header is exactly
+            `Content-Type: application/json;charset=UTF-8`, and the body has the two members
+            `code` and `msg` and no other.
+
+            UNVERIFIED (U-11): the official docs give only the general rule that 4XX is used
+            for malformed requests. 400 for each of these codes is fauxchange's choice.
+            Each example names the further entries of design.md section 10 it rests on.
+          x-fauxchange-unverified: "U-11"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                missingSymbol:
+                  summary: "GET /api/v3/depth, and GET /api/v3/depth?limit=5"
+                  x-fauxchange-unverified: "U-8"
+                  value:
+                    code: -1102
+                    msg: "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed."
+                emptySymbol:
+                  summary: "GET /api/v3/depth?symbol="
+                  x-fauxchange-unverified: "U-8"
+                  value:
+                    code: -1102
+                    msg: "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed."
+                twoFaults:
+                  summary: "GET /api/v3/depth?limit=0 (no symbol and a bad limit: the symbol check comes first)"
+                  x-fauxchange-unverified: "U-13"
+                  value:
+                    code: -1102
+                    msg: "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed."
+                unknownSymbol:
+                  summary: "GET /api/v3/depth?symbol=NOSUCHPAIR"
+                  x-fauxchange-unverified: "U-9"
+                  value:
+                    code: -1121
+                    msg: "Invalid symbol."
+                lowerCaseSymbol:
+                  summary: "GET /api/v3/depth?symbol=btcusdt"
+                  x-fauxchange-unverified: "U-10"
+                  value:
+                    code: -1121
+                    msg: "Invalid symbol."
+                symbolWithHyphen:
+                  summary: "GET /api/v3/depth?symbol=BTC-USDT"
+                  x-fauxchange-unverified: "U-10"
+                  value:
+                    code: -1121
+                    msg: "Invalid symbol."
+                symbolWithSlash:
+                  summary: "GET /api/v3/depth?symbol=BTC%2FUSDT"
+                  x-fauxchange-unverified: "U-10"
+                  value:
+                    code: -1121
+                    msg: "Invalid symbol."
+                limitZero:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=0"
+                  x-fauxchange-unverified: "U-6"
+                  value:
+                    code: -1130
+                    msg: "Data sent for parameter 'limit' is not valid."
+                limitNegative:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=-1"
+                  x-fauxchange-unverified: "U-6"
+                  value:
+                    code: -1130
+                    msg: "Data sent for parameter 'limit' is not valid."
+                limitText:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=abc"
+                  x-fauxchange-unverified: "U-6"
+                  value:
+                    code: -1130
+                    msg: "Data sent for parameter 'limit' is not valid."
+                limitDecimal:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit=1.5"
+                  x-fauxchange-unverified: "U-6"
+                  value:
+                    code: -1130
+                    msg: "Data sent for parameter 'limit' is not valid."
+                limitEmpty:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&limit="
+                  x-fauxchange-unverified: "U-7"
+                  value:
+                    code: -1105
+                    msg: "Parameter 'limit' was empty."
+                duplicateParameter:
+                  summary: "GET /api/v3/depth?symbol=BTCUSDT&symbol=ETHUSDT"
+                  x-fauxchange-unverified: "U-15"
+                  value:
+                    code: -1101
+                    msg: "Duplicate values for a parameter detected."
+                noBook:
+                  summary: >-
+                    GET /api/v3/depth?symbol=BTCUSDT on a server started with start-up
+                    input N1: the symbol is configured, the config has no seeded_books
+                  x-fauxchange-unverified: "U-17"
+                  value:
+                    code: -1112
+                    msg: "No orders on book for symbol."
+    post:
+      tags: [market-data]
+      operationId: postDepthNotAllowed
+      summary: Not allowed
+      description: >-
+        Unchanged router behavior for a known path with another method. The method is
+        checked before any parameter. UNVERIFIED for the real API
+        (docs/COMPATIBILITY.md, "Unverified", item 2); this ticket keeps it and does not
+        settle it.
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    put:
+      tags: [market-data]
+      operationId: putDepthNotAllowed
+      summary: Not allowed
+      description: As for POST.
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+    delete:
+      tags: [market-data]
+      operationId: deleteDepthNotAllowed
+      summary: Not allowed
+      description: As for POST.
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+
+components:
+  parameters:
+    symbol:
+      name: symbol
+      in: query
+      required: true
+      description: |
+        The symbol, exactly as it is written in the server's config: upper-case letters
+        and digits. The official docs list it as STRING, mandatory.
+
+        The value is percent-decoded and then compared byte for byte with the configured
+        symbols. Nothing is trimmed and no case is folded.
+      schema:
+        type: string
+      example: BTCUSDT
+    limit:
+      name: limit
+      in: query
+      required: false
+      description: |
+        How many levels each side holds at most. The official docs: INT, not mandatory,
+        "Default: 100; Maximum: 7500." and "If limit > 7500, only 7500 entries will be
+        returned."
+
+        Accepted form: one or more ASCII digits. Leading zeros are allowed and do not
+        change the value: UNVERIFIED (U-18), the official docs do not say how a limit
+        written with leading zeros is read. Values from 1 to 7500 are used as they are. Any larger value,
+        however many digits it has, is answered as 7500. Zero, an empty value, and
+        everything that is not all digits are errors (see the 400 response).
+      schema:
+        type: integer
+        minimum: 1
+        default: 100
+      example: 100
+
+  responses:
+    MethodNotAllowed:
+      description: >-
+        Status 405, the header `Allow: GET`, the header
+        `Content-Type: text/html; charset=utf-8`, and the small HTML page the router
+        already sends for a known path with another method.
+      headers:
+        Allow:
+          description: The methods the path accepts.
+          schema:
+            type: string
+            enum: [GET]
+      content:
+        text/html:
+          schema:
+            type: string
+          example: "<html>\n<head><title>405 Method Not Allowed</title></head>\n<body>\n<center><h1>405 Method Not Allowed</h1></center>\n</body>\n</html>\n"
+
+  schemas:
+    DepthSnapshot:
+      type: object
+      description: >-
+        Exactly these three members, in this order. The official docs show these three and
+        no other in the response example of "Order book".
+      required: [lastUpdateId, bids, asks]
+      additionalProperties: false
+      properties:
+        lastUpdateId:
+          description: >-
+            The constant `seeded_books.last_update_id` of the server's config. A JSON
+            integer: digits only, no quotes, no fraction, no exponent. The same on every
+            request while the server runs.
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        bids:
+          description: Bid levels, highest price first. No price appears twice.
+          type: array
+          maxItems: 7500
+          items:
+            $ref: "#/components/schemas/Level"
+        asks:
+          description: Ask levels, lowest price first. No price appears twice.
+          type: array
+          maxItems: 7500
+          items:
+            $ref: "#/components/schemas/Level"
+    Level:
+      description: >-
+        One price level: the price first, then the total quantity resting at that price.
+        Both are JSON strings in plain decimal notation with exactly eight digits after the
+        point, and both are greater than zero.
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        type: string
+        pattern: '^(0|[1-9][0-9]*)\.[0-9]{8}$'
+      example: ["10000.42000000", "0.00295000"]
+    Error:
+      type: object
+      description: >-
+        The error body of the official docs ("Error Codes": a `code` and a `msg`). Exactly
+        these two members, in this order. No message contains anything taken from the
+        request.
+      required: [code, msg]
+      additionalProperties: false
+      properties:
+        code:
+          type: integer
+          enum: [-1101, -1102, -1105, -1112, -1121, -1130]
+        msg:
+          type: string
+          enum:
+            - "Duplicate values for a parameter detected."
+            - "Mandatory parameter 'symbol' was not sent, was empty/null, or malformed."
+            - "Parameter 'limit' was empty."
+            - "No orders on book for symbol."
+            - "Invalid symbol."
+            - "Data sent for parameter 'limit' is not valid."

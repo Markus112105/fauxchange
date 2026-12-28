@@ -52,14 +52,17 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
 - [x] README skeleton and `CLAUDE.md`
 - [x] Example config in `config/`
 - [x] GitHub Actions workflow for Linux and macOS
-- [ ] CI has run and is green on both platforms. It first ran on 2026-12-28, when the
+- [x] CI has run and is green on both platforms. It first ran on 2026-12-28, when the
       repository was pushed: both macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC
       15.2) stopped in the build. The Release job stopped on two `-Wmaybe-uninitialized`
       reports under `-Werror`; the sanitizer job started every compile at once and the
-      runner shut down. The commit that wrote this paragraph answers both (`CMakeLists.txt`,
-      `.github/workflows/ci.yml`). The box stays open until a run is green on both
-      platforms. Before that, the steps passed when run by hand on macOS (Apple clang 21,
-      Boost 1.92) and in an Ubuntu 24.04 container (GCC 13.3, Boost 1.83).
+      runner shut down. Commit `744f426` gets the build past both (`CMakeLists.txt`,
+      `.github/workflows/ci.yml`): the build step runs one compile per core, and the two
+      reports are still printed but no longer stop the build, an exception since narrowed
+      to the one file they come from. The run on that commit, the same day, is green on all
+      four jobs. The feed and engine specifications are still allowed to fail in it.
+      Before that, the steps passed when run by hand on macOS (Apple clang 21, Boost 1.92)
+      and in an Ubuntu 24.04 container (GCC 13.3, Boost 1.83).
 
 **Done when:** CI is green for the build, ping/time tests pass, engine tests compile and
 fail with clear TODO messages.
@@ -69,7 +72,11 @@ fail with clear TODO messages.
 - Docs baseline for every API fact checked in this phase: `binance/binance-spot-api-docs`
   at commit `bbc11e7` (2026-12-11).
 - The Spot Testnet answers HTTP 451 ("restricted location") from the development machine.
-  This affects the conformance scripts in Phase 2; see there.
+  This affects the comparison against the Spot Testnet planned for Phase 2; see there. That
+  comparison is separate work from `tests/conformance`, which is the place of the offline,
+  automated black-box tests written from a ticket and its spec (those of ticket 0001-depth
+  among them). The comparison is run by hand, it is not written yet, and it gets a
+  subdirectory of its own when it is written.
 
 ---
 
@@ -136,7 +143,8 @@ To do (after that):
       way `src/viewer/demo/placeholder_book.*` goes.
 - [ ] The one-hour live run and the forced-disconnect check below, with the measured match
       rate written into the README. No match-rate number appears anywhere until then.
-- [ ] CI has run and is green. As in Phase 0, it has run and is not green on Linux yet.
+- [ ] CI has run and is green. It ran green on 2026-12-28 (Phase 0), with the feed
+      specification still allowed to fail.
 
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
@@ -252,12 +260,24 @@ design decisions are listed in [DESIGN.md](DESIGN.md#open-decisions).
 - [ ] Errors: Binance-style JSON body `{"code": <negative int>, "msg": "..."}` with matching
       HTTP status codes. Keep the table in COMPATIBILITY.md.
 - [ ] Rate-limit headers present (real limiting arrives with Phase 5).
-- [ ] `tests/conformance`: scripts that send the same request to the Spot Testnet and to
-      fauxchange and diff the response shapes.
+- [ ] The comparison against the Spot Testnet: scripts that send the same request to the
+      Spot Testnet and to fauxchange and diff the response shapes. This is separate work from
+      what `tests/conformance` holds, which is the offline, automated black-box tests written
+      from a ticket and its spec (those of ticket 0001-depth, for `GET /api/v3/depth`, are
+      among them). The comparison is run by hand and is not written yet. It gets a
+      subdirectory of its own when it is written.
+
+**Exception to the order of work (owner, 2026-12-27).** `GET /api/v3/depth` was taken
+ahead of its place in Phase 2 as a one-off exception, decided by the owner on 2026-12-27.
+Why: the owner chose this goal as the first ticket to run through the ticket workflow.
+The owner's request for this work asks to "run one ticket through it" and names this goal
+under "FIRST TICKET". The order of work is otherwise unchanged, and no other item of
+Phases 1 to 6 is opened by it. The endpoint depends on `OrderBook::add()` for orders that
+do not cross and on `OrderBook::depth()`, which the owner writes.
 
 **Done when:** unmodified ccxt and python-binance scripts can place, query, and cancel an
-order against localhost, and conformance diffs for these endpoints are clean or have
-documented exceptions.
+order against localhost, and the diffs of the comparison against the Spot Testnet for these
+endpoints are clean or have documented exceptions.
 
 **Findings (from the Phase 0 docs check; act on them here)**
 
@@ -275,8 +295,33 @@ documented exceptions.
   OpenSSL 4 is what Homebrew installs today; use the `EVP_MAC` API, which exists in both
   OpenSSL 3 and 4.
 - The Spot Testnet is unreachable from the development machine (HTTP 451), so the
-  conformance scripts for signed endpoints cannot be run from there. No way around the
-  block is to be used; how that check gets done is open and is the owner's decision.
+  comparison against the Testnet for signed endpoints cannot be run from there. No way
+  around the block is to be used; how that check gets done is open and is the owner's
+  decision. The comparison is separate work from the offline, automated black-box tests,
+  whose place is `tests/conformance` (those of ticket 0001-depth among them): it is run by
+  hand, it is not written yet, and it gets a subdirectory of its own when it is written.
+
+**Findings (ticket 0001-depth: `GET /api/v3/depth`)**
+
+- The official docs were read again on 2026-12-27, at commit `0bdd70b` (2026-12-23) of
+  `binance/binance-spot-api-docs`. Nothing this endpoint uses had changed since `bbc11e7`.
+- Written: the depth handler, the config key `seeded_books`, and the seeding that fills one
+  order book per configured symbol at start-up.
+- None of it can run with a book until `OrderBook::add()` and `OrderBook::depth()` exist.
+  Until then a server whose config has `seeded_books` and at least one symbol does not
+  start: it exits with status 1 before it listens, with the engine's `NotImplemented`
+  message. A server without the key starts, holds no book, and answers `-1112` for a
+  configured symbol.
+- Unit tests that wait: the test cases tagged `[depth][engine]`
+  (`tests/unit/api/test_depth_seeded.cpp`). They are in the CTest label `engine`, outside
+  the must-pass set, and fail on `NotImplemented` from `OrderBook::add`. The other unit
+  tests of the ticket (`./build/bin/unit_tests "[depth]~[engine]"`) call no method of
+  `OrderBook` and are in the must-pass set.
+- Black-box tests that wait: those marked `waits_for_engine`, in `tests/conformance` and in
+  `tests/compat`. Each needs a server started with `seeded_books`.
+- What the endpoint does where the official docs settle nothing is `UNVERIFIED`: the error
+  for each kind of bad request and its HTTP status, among other things. The list is in
+  [COMPATIBILITY.md](COMPATIBILITY.md#unverified), items 14 to 31.
 
 ---
 
