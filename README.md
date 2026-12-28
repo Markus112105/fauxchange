@@ -103,7 +103,9 @@ ctest --test-dir build -L engine                                   # matching en
 ```
 
 The last two fail on purpose. Each of those tests describes code that is not written yet and
-fails with a `TODO` message that says so.
+fails with a `TODO` message that says so. The `engine` label also holds the unit tests of
+`GET /api/v3/depth` that need a seeded order book (see below); they fail the same way until
+the engine's `OrderBook::add()` and `OrderBook::depth()` are written.
 
 ## How it is meant to work
 
@@ -144,6 +146,22 @@ ccxt 4.5.97 and python-binance 1.0.38 can call both with only the base URL chang
 no matching engine, no orders, no balances, and no market data. The viewer does not connect
 to it.
 
+The server also has a handler for `GET /api/v3/depth`, an order book snapshot for one
+symbol. It serves books that the server builds at start-up from the `seeded_books` key of its
+config file: an integer seed, from which the same books are built on every run. The command
+that starts a server with seeded books is:
+
+```sh
+./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc
+```
+
+**Today that command exits with an error.** The books are filled through `OrderBook::add()`
+and read through `OrderBook::depth()`, two methods of the matching engine that the project
+owner has not written yet. Until both exist, a server whose config has `seeded_books` does
+not start, and no order book has been served. Without the key the server starts, holds no
+order book, and answers a depth request for a configured symbol with error `-1112`, "No
+orders on book for symbol."
+
 Client-library tests for that skeleton (needs Python 3):
 
 ```sh
@@ -151,6 +169,17 @@ python3 -m venv tests/compat/.venv
 tests/compat/.venv/bin/pip install -r tests/compat/requirements.txt
 tests/compat/.venv/bin/python -m pytest tests/compat -v
 ```
+
+Black-box tests of the server over plain HTTP, written from each ticket's spec, run in the
+same Python environment:
+
+```sh
+tests/compat/.venv/bin/python -m pytest tests/conformance -v
+```
+
+In both directories the tests marked `waits_for_engine` need a seeded order book. They fail
+until `OrderBook::add()` and `OrderBook::depth()` exist; add `-m "not waits_for_engine"` to
+either command to run only the tests that pass today.
 
 ## Documentation
 

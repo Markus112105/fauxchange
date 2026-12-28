@@ -155,3 +155,34 @@ Binaries land in `build/bin/`.
 - Small, logical commits with clear messages. Do not create a remote repository or push
   without asking the owner.
 - Before installing anything on the owner's machine, say what and wait for an OK.
+
+## Ticket workflow
+
+Work on the mock exchange goes through tickets. Each ticket is handled by five subagents,
+defined in `.claude/agents/`. The main session is the orchestrator: it starts each agent,
+hands work from one to the next, runs the tests, and keeps the log. Everything above this
+section applies to every agent, the owner-written code rule first of all.
+
+| Agent | Produces | Must not |
+|---|---|---|
+| `product-manager` | `tickets/<id>/ticket.md`: scope, out of scope, and numbered, testable acceptance criteria | write code |
+| `architect` | `tickets/<id>/openapi.yaml` and `tickets/<id>/design.md`: data types, error cases, edge cases, with links to the official doc pages used and `UNVERIFIED` on anything not confirmed | write implementation code |
+| `backend-dev` | the implementation of the approved spec, with unit tests | change the ticket, the spec, or QA's tests |
+| `qa` | black-box conformance tests written from the ticket and spec only; every test names the criterion it covers | read the implementation |
+| `reviewer` | `APPROVE` or `CHANGES_REQUESTED`, with file and line for each blocking issue | change any file |
+
+Rules for the orchestrator:
+
+1. Order: product-manager, then the owner's approval; architect, then the owner's approval;
+   backend-dev and qa in parallel; run all tests; reviewer.
+2. Agents communicate only through files and the orchestrator's handoffs.
+3. Commit the approved ticket and spec to a ticket branch, `ticket/<id>`. Create separate git
+   worktrees for backend-dev and qa from that commit, so qa cannot see new implementation
+   code. Combine them on the ticket branch only when both have finished.
+4. If a test fails, decide from the spec whether the code or the test is wrong, and send it
+   to the agent that owns it. Never weaken a test to make it pass.
+5. If the spec is ambiguous, stop and ask the owner.
+6. After 3 failed rounds of tests or review, stop and give the owner a summary.
+7. Log each handoff in `tickets/<id>/log.md`: agent, result, retries, time, and token usage
+   if available. Do not estimate missing numbers; write "not available".
+8. Never push, merge to main, deploy, use real API keys, or place real orders.
