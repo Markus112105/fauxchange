@@ -27,8 +27,12 @@ Quantity total_quantity(const std::vector<Order>& orders) {
 std::vector<Event> OrderBook::add(const Order& order) {
   // This method handles exactly one kind of order: a GTC limit order that does not cross,
   // with a positive price, a positive quantity and an id this book has not accepted before.
-  // Every other kind is turned away by one of the checks below. All the checks come before
-  // the first change to the book, so a call that throws leaves the book as it was.
+  // Every other kind is turned away by one of the six checks below, each with NotImplemented.
+  // All six come before the first change to the book, so a call that ends in NotImplemented
+  // leaves the book as it was. That is not a promise for every exception. If memory runs out
+  // (std::bad_alloc) in the insertion after the checks, or while the result is built, the
+  // book may already have changed in part or in full: the id recorded, a price level made,
+  // the order resting.
   //
   // TODO(owner, phase 1): replace each throw with the real behavior: validate, match with
   // price-time priority, rest or cancel the remainder.
