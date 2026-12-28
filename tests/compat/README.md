@@ -21,6 +21,24 @@ tests/compat/.venv/bin/python -m pytest tests/compat -v
 The tests start `build/bin/fauxchange` themselves on a free port. Set `FAUXCHANGE_BIN` to
 test a binary somewhere else.
 
+### Tests that wait for the engine
+
+The order-book tests (`test_depth_ccxt.py`, `test_depth_python_binance.py`, ticket
+0001-depth) ask for `GET /api/v3/depth` on a server that holds a seeded book. Such a server
+cannot start until the owner's `OrderBook::add()` and `OrderBook::depth()` exist, so the
+tests marked `waits_for_engine` fail until then. That is the expected state: they are not
+skipped and not made to pass by other means. To run what must pass today:
+
+```sh
+tests/compat/.venv/bin/python -m pytest tests/compat -v -m "not waits_for_engine"
+```
+
+A second marker, `unverified`, is on tests whose expected value rests on a choice the
+official API docs do not settle; the docstring names the entry of the ticket's spec. The
+expected order-book levels come from the spec, through `tests/conformance/depth_spec.py`,
+and never from a server's answer. The raw-HTTP tests of the same endpoint are in
+[`tests/conformance`](../conformance/README.md).
+
 ## Rules for tests in this directory
 
 - Use the library the way a bot author would. Changing the base URL is the only allowed
