@@ -56,9 +56,11 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
       repository was pushed: both macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC
       15.2) stopped in the build. The Release job stopped on two `-Wmaybe-uninitialized`
       reports under `-Werror`; the sanitizer job started every compile at once and the
-      runner shut down. Commit `744f426` answers both (`CMakeLists.txt`,
-      `.github/workflows/ci.yml`), and the run on that commit, the same day, is green on
-      all four jobs. The feed and engine specifications are still allowed to fail in it.
+      runner shut down. Commit `744f426` gets the build past both (`CMakeLists.txt`,
+      `.github/workflows/ci.yml`): the build step runs one compile per core, and the two
+      reports are still printed but no longer stop the build, an exception since narrowed
+      to the one file they come from. The run on that commit, the same day, is green on all
+      four jobs. The feed and engine specifications are still allowed to fail in it.
       Before that, the steps passed when run by hand on macOS (Apple clang 21, Boost 1.92)
       and in an Ubuntu 24.04 container (GCC 13.3, Boost 1.83).
 

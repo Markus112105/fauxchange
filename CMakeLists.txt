@@ -45,14 +45,6 @@ add_library(fauxchange_warnings INTERFACE)
 target_compile_options(fauxchange_warnings INTERFACE -Wall -Wextra -Wpedantic)
 if(FAUXCHANGE_WERROR)
   target_compile_options(fauxchange_warnings INTERFACE -Werror)
-  # GCC's -Wmaybe-uninitialized is a guess made after inlining. GCC 15.2 (CI, Ubuntu 26.04)
-  # makes it twice in tests/unit/feed/support/tls_test_server.cpp: once inside Boost.Beast
-  # (websocket/detail/mask.ipp), which is not fauxchange's code, and once for the compiler's
-  # own temporary behind the structured binding of a co_await result. With GCC the warning
-  # is still printed, but it does not stop the build.
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(fauxchange_warnings INTERFACE -Wno-error=maybe-uninitialized)
-  endif()
 endif()
 
 add_subdirectory(src)
@@ -61,6 +53,17 @@ add_subdirectory(tools/capture)
 if(FAUXCHANGE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests/unit)
+  # GCC's -Wmaybe-uninitialized is a guess made after inlining. GCC 15.2 (CI, Ubuntu 26.04)
+  # makes it twice in this one file: once inside Boost.Beast (websocket/detail/mask.ipp),
+  # which is not fauxchange's code, and once for the unnamed awaitable that async_accept
+  # returns to a co_await. In this file only, and with GCC only, the warning is printed
+  # without stopping a -Werror build. In every other file it still stops the build.
+  if(FAUXCHANGE_WERROR AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/feed/support/tls_test_server.cpp"
+      TARGET_DIRECTORY unit_tests
+      PROPERTIES COMPILE_OPTIONS "-Wno-error=maybe-uninitialized")
+  endif()
 endif()
 
 if(FAUXCHANGE_BUILD_BENCH)

@@ -1,9 +1,12 @@
 # Ticket 0001-depth: review, round 1
 
-The reviewer's answer, word for word, as it returned it to the orchestrator on 2026-12-28.
-It reviewed branch `ticket/0001-depth` at commit `a0a4c5c`. The diff and the test results it
-was given were written by the orchestrator outside the repository; the test results are
-kept as `test-results.txt` in this directory. Paths in the text are as the reviewer wrote them.
+The reviewer's answer as it returned it to the orchestrator on 2026-12-28. It is word for
+word except for two changes made later that day (`log.md`, note 13): the path of the
+repository on the owner's machine was taken off the front of its file references, and the
+commit ids are the ones the commits have since the history was written again. It reviewed
+branch `ticket/0001-depth` at commit `a0a4c5c`. The diff and the test results it was given
+were written by the orchestrator outside the repository; the test results are kept as
+`test-results.txt` in this directory.
 
 ---
 
