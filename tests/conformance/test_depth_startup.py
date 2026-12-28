@@ -8,8 +8,8 @@ size. Each says that it is a case of section 5.5.
 
 A refused config ends the process with status 1 before it listens, with a message of the
 form `config: <field>: <what>`. A test of that reads the exit status and the output; there
-is no HTTP response to read. None of them needs the owner's code: the config is refused
-before any book is built.
+is no HTTP response to read. None of them needs `OrderBook::add()` or `OrderBook::depth()`:
+the config is refused before any book is built.
 """
 
 from __future__ import annotations
@@ -105,7 +105,8 @@ def test_ac20_seeded_books_without_symbols_starts_and_lists_no_symbol(own_server
     """AC-20 (design 5.5): "`seeded_books` and no `symbols`, or an empty `symbols` array: starts".
 
     "There is nothing to fill. Every symbol gets E-5. This start succeeds today as well." So
-    this does not wait for the owner's code. UNVERIFIED U-9, U-11 (the answer E-5).
+    this needs neither `OrderBook::add()` nor `OrderBook::depth()`. UNVERIFIED U-9, U-11 (the
+    answer E-5).
     """
     server = own_server.for_config(
         "seeded_books without symbols",

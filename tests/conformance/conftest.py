@@ -19,9 +19,13 @@ from fauxchange_harness import LOOPBACK_HOSTS, OwnServers, Servers  # noqa: E402
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
-        "waits_for_engine: the test needs a server that holds a seeded book, which cannot "
-        "start until the owner's OrderBook::add() and OrderBook::depth() exist. "
-        "Deselect with -m 'not waits_for_engine' to run what must pass today.",
+        "waits_for_engine: the test needs a server that holds a seeded book. Such a server "
+        "could not start before the engine's OrderBook::add() and OrderBook::depth() existed, "
+        "so these tests could not pass then. Both methods exist since 2026-12-28, and these "
+        "tests pass since: CI runs the whole suite on Linux and macOS for every pull request, "
+        "and its first such run (2026-12-28) passed on both. The marker keeps its name. Today "
+        "the whole suite must pass; -m 'not waits_for_engine' runs only the tests that need "
+        "no seeded book.",
     )
     config.addinivalue_line(
         "markers",

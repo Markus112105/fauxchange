@@ -70,21 +70,29 @@ is not skipped and it is not an expected failure.
 | `waits_for_engine` | Every test that needs a server holding a seeded book. |
 | `unverified` | Every test whose expected value rests on a choice the official API docs do not settle. The docstring names the `UNVERIFIED` entry of the spec. A failure there may mean the choice was wrong, not the code. |
 
-**The tests marked `waits_for_engine` fail until the owner's `OrderBook::add()` and
-`OrderBook::depth()` exist.** Every book is filled through the first and read through the
-second, and both still throw `NotImplemented`. Until they are written, a server whose config
-has `seeded_books` and a symbol exits at start-up, and each of these tests fails for that
-reason. That is the expected state. The tests are not skipped, weakened, or made to pass by
-other means, and no test asserts that such a server fails to start.
+**The tests marked `waits_for_engine` could not pass until `OrderBook::add()` and
+`OrderBook::depth()` existed, and they pass since.** Every book is filled through the first
+and read through the second. Until 2026-12-28 both were placeholders that threw
+`NotImplemented` (`design.md`, section 6.1): a server whose config has `seeded_books` and a
+symbol exited at start-up, so none of these tests could pass. That was the expected state.
+The tests were not skipped, weakened, or made to pass by other means, and no test asserts
+that such a server fails to start. Both methods were written on 2026-12-28. A seeded server
+starts now. CI runs this directory and `tests/compat` on Linux and on macOS, each with a
+Release build and a sanitizer build, for every pull request and every push to `main`
+([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), step "Black-box tests"). The
+first run with that step, on 2026-12-28, passed in all four jobs, every test passing, the
+marked ones included. The marker keeps its name, which the spec gives it (`design.md`,
+section 6.8), and marks the tests that need a server holding a seeded book.
 
-To run what must pass today:
+What must pass today is the whole directory:
 
 ```sh
-tests/compat/.venv/bin/python -m pytest tests/conformance -v -m "not waits_for_engine"
+tests/compat/.venv/bin/python -m pytest tests/conformance -v
 ```
 
 A marker selects. It never skips a test inside a full run and never turns a failure into a
-pass. Without `-m`, the waiting tests run and fail.
+pass. Add `-m waits_for_engine` to run only the tests that need a seeded book, or
+`-m "not waits_for_engine"` to run only the others.
 
 ## The Testnet comparison: separate work, not written yet
 

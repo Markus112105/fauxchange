@@ -5,7 +5,8 @@ the levels are the ones `tickets/0001-depth/design.md` writes down (sections 6.4
 
 AC-29 is not met by one run of these tests: it asks for the same strings on Linux and on
 macOS. The tests named `test_ac29_` compare string for string with the spec; running them on
-both platforms is what checks the criterion.
+both platforms is what checks the criterion. CI runs them on both for every pull request, and
+in its first such run (2026-12-28) they passed on both.
 """
 
 from __future__ import annotations

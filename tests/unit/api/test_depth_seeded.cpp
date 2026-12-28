@@ -1,12 +1,14 @@
 // GET /api/v3/depth on a server that holds seeded books: start-up inputs A, B and C of
 // tickets/0001-depth/design.md, section 6.2.
 //
-// EVERY TEST CASE IN THIS FILE WAITS FOR OWNER-WRITTEN CODE. The books are filled through
-// OrderBook::add() and read through OrderBook::depth(). The project owner writes both, and
-// until they exist each test case here fails on the engine's NotImplemented, thrown by
-// OrderBook::add inside make_books(). That is the expected state (design 7.3). Do not make
-// these tests pass by other means, and do not skip or weaken them (CLAUDE.md). They carry the
-// tag [engine], so they run under `ctest -L engine` and not with the tests that must pass.
+// Every test case in this file goes through the engine. The books are filled through
+// OrderBook::add() and read through OrderBook::depth(). Until 2026-12-28 neither existed and
+// each test case here failed on the engine's NotImplemented, thrown by OrderBook::add inside
+// make_books() (design 7.3). On that day both were written at the owner's request, add() for
+// resting limit orders only (see the status in src/engine/order_book.hpp), and since then
+// the test cases here pass. Do not make them pass by other means, and do not skip or weaken
+// them (CLAUDE.md). They still carry the tag [engine], so they run under `ctest -L engine`
+// and not with the tests that must pass.
 //
 // Where the expected levels come from: seed_orders(), the procedure of design 6.4, which
 // test_seed_orders.cpp checks against every level the design writes out. Levels the design

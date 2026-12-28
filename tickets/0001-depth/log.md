@@ -18,6 +18,13 @@ none.
 | 10 | reviewer | 2026-12-28 03:47 (to the minute) | 15 min 14 s | `CHANGES_REQUESTED`. One blocking issue, and it is about the orchestrator's own step: U-18 was added to the spec after the owner's approval, and the owner has not approved the addition (`design.md:7`). No blocking issue in the code, the tests or the docs. 29 criteria unproven until the owner's `add()` and `depth()` exist. Its answer, word for word, is in `review-1.md`. Review round 1 of 3. | 0 | 218,237 | 121 |
 | 11 | reviewer (resumed) | 2026-12-28 04:12 (to the minute) | 1 min 32 s | `APPROVE`. The blocking issue of round 1 is closed by the owner's approval recorded under "Approvals". No new blocking issue. 29 criteria remain unproven until the owner's `add()` and `depth()` exist, so the ticket is not done. Its answer, word for word, is in `review-2.md`. Review round 2 of 3. | 0 | 262,028 (see note 5 on what the number covers) | 11 |
 | 12 | reviewer (a new run, see note 14) | 2026-12-28 16:48 (to the minute) | 13 min 38 s | `APPROVE`. No blocking issue in what the orchestrator changed since round 2 or in the first CI run of the branch. 29 criteria remain unproven until the owner's `add()` and `depth()` exist, and the CI run proves none of them, so the ticket is not done. Three notes for the owner and eight on the orchestrator's records (note 14). Its answer, word for word, is in `review-3.md`. Review round 3 of 3. | 0 | 366,368 | 52 |
+| 13 | backend-dev (a new run, see note 15) | 2026-12-28 17:55 (to the minute) | 15 min 11 s | By the owner's instruction ("Approvals"): `OrderBook::add()` for a GTC limit order that does not cross, `OrderBook::depth()`, and three data members marked provisional, in `src/engine`. Every other kind of order still throws `NotImplemented` from `add()`, and `cancel()`, `best_bid()`, `best_ask()` and `state_hash()` are untouched. Three commits (`ca5f111`, `399b641`, `df2cc85`): the code, the comments, and the docs that had become false. Its report: clean `-Werror` build; must-pass set 197 of 197; `[depth][engine]` 14 of 14, also in the sanitizer build; `[engine]~[depth]` 1 passed and 44 failed; `[feedspec]` 101 of 101 failing as before; the seeded server starts and answers. Three points for the orchestrator (note 15). | 0 | 262,117 | 92 |
+| 14 | backend-dev (resumed) | 2026-12-28, sent between 18:12 and 18:15 | 1 min 51 s | After the orchestrator's black-box run: `GET /api/v3/depth` is `working` in `docs/COMPATIBILITY.md`, and the sentence that said the client-library tests had not run against a seeded server is replaced. One commit, `3ba2ba6`. It ran no test. | 0 | 287,687 (see note 5 on what the number covers) | 9 |
+| 15 | qa (a new run, see note 15) | 2026-12-28, started between 18:14 and 18:17 | 7 min 28 s | The text in `tests/conformance` and `tests/compat` that said the tests marked `waits_for_engine` fail is made true: two marker descriptions, two READMEs, three docstrings. One commit, `d21d6e1`. No assertion, expected value, marker or test changed; the marker keeps its name. Its runs on macOS: 655, 360 (`-m waits_for_engine`) and 295 passed, 655 collected before and after. Three questions (note 15). | 0 | 212,417 | 52 |
+| 16 | reviewer (a new run: a general-purpose agent told to follow its definition, as in handoff 12) | 2026-12-28, started between 18:37 and 18:41 | 35 min 29 s | `CHANGES_REQUESTED`, review round 4, at `95c0d6b`: the six commits after the merge. One blocking issue, in a document: the note of AC-40 in `docs/PLAN.md` had been reworded. The code needs no change by its reading: `add()` and `depth()` correct for what they claim, the narrow scope kept, no test changed, both new CI steps passed on Linux and macOS. Its answer, word for word, is in `review-4.md`. | 0 | 162,012 | 71 |
+| 17 | backend-dev (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 3 min 1 s | The blocking issue of round 4 and two of its notes. One commit, `bd760bb`: the note of AC-40 restored word for word with a dated paragraph of its own below it; `docs/COMPATIBILITY.md` says the tests also passed in CI on Linux; one comment in `src/engine/order_book.cpp` made exact, no line of code changed. It built nothing and ran no test, as told. | 1 | 322,714 (see note 5 on what the number covers) | 23 |
+| 18 | qa (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 2 min 9 s | The sentences of its files that the CI run overtook ("no run was made on Linux", "run on macOS"). One commit, `998b47b`: two READMEs, two marker descriptions, one docstring; text only. Its runs on macOS: 655, 360 and 295 passed, 655 collected, as before. | 1 | 240,544 (see note 5 on what the number covers) | 16 |
+| 19 | reviewer (the agent of handoff 16, resumed) | 2026-12-28, sent between 19:31 and 19:33 | 5 min 42 s | `APPROVE`, review round 5, at `10a7a68`: the three commits after round 4. No blocking issue. The note of AC-40 equals the spec again; no line of code, no test and no `UNVERIFIED` mark changed. Its answer, word for word, is in `review-5.md`. | 0 | 255,967 (see note 5 on what the number covers) | 20 |
 
 ## Approvals
 
@@ -28,6 +35,8 @@ none.
 | 2026-12-28, 04:12 UTC | The spec approved as it stands with U-18 added (`design.md` and `openapi.yaml` at commit `2c0ee86`, unchanged since), after the reviewer's blocking issue of handoff 10. The question put to the owner: "Do you approve the spec as it stands with U-18 added? If yes, I'll record your approval in the log and ask the reviewer to re-issue its verdict; no file of the implementation or tests changes." | "i approve it" |
 | 2026-12-28, between 16:41 and 16:48 UTC | The merge of `ticket/0001-depth` into `main` while 29 criteria wait for the owner's `OrderBook::add()` and `OrderBook::depth()`. The owner had written: "ok yeah fix the repo and use the agent orchestration to work on the ticket to get it meeged once that is done". The orchestrator answered that the reviewer had approved, that only the owner's two methods were missing and that no agent may write them unless the owner asks for exactly that, and asked: "How do you want the ticket merged?" Three choices were offered: merge now with the criteria recorded as waiting; the owner writes the two methods first; the agents write them. | The owner chose "Merge now (Recommended)". |
 | 2026-12-28, about 17:06 UTC | The spec approved as it stands after the history was written again, which replaced the one commit id quoted in `design.md` (line 11, now `1a0e987`, the commit that holds the approved ticket) and nothing else in the ticket or the spec. Asked after the reviewer's note in round 3. The question named the old and the new id and ended: "Do you approve the spec as it stands, so the ticket can be merged into main?" | The owner chose "Approve and merge (Recommended)". |
+| 2026-12-28, shortly before 17:54 UTC | `OrderBook::add()` and `OrderBook::depth()` to be written now, by an agent. The owner's decision on Q-1 had kept both for the owner. The orchestrator read the instruction as the part of the two methods this ticket depends on (`design.md`, section 8) and told the owner so when the work started, with the offer to widen it. | "ok do the orderbook add and depth now and make sure everything gets commited and pushed" |
+| 2026-12-28, about 20:17 UTC | The merge of pull request 2 (`ticket/0001-depth`) into `main`, after review round 5 approved. The orchestrator had asked: "Want me to merge pull request 2 (branch `ticket/0001-depth`) into `main` with a local merge commit and push `main` to GitHub?" | "merge pr 2 aswell" |
 
 AC-39 to AC-46 were written after the first approval, from the decisions. They were shown to
 the owner, one line each, together with the spec, before the second approval.
@@ -294,3 +303,156 @@ the owner, one line each, together with the spec, before the second approval.
    The 29 criteria stay unproven, and the 374 waiting tests stay as they are, until the
    owner writes `OrderBook::add()` and `OrderBook::depth()`. The two worktrees and their
    branches still exist.
+15. 2026-12-28, after the merge: the two methods. Times are UTC.
+   The instruction. The owner asked for `OrderBook::add()` and `OrderBook::depth()` to be
+   written ("Approvals"). `CLAUDE.md` lets an agent write owner-written code only when the
+   owner asks for exactly that, so the orchestrator took the narrow reading: what section 8
+   of `design.md` says this ticket depends on, and nothing else of the matching engine
+   (`docs/DECISIONS.md`, entry 66). The ticket and the spec were not changed: where they say
+   the owner writes both methods and that the tests wait, they record the earlier decision
+   and the earlier state, and this note and the "Approvals" table record the change.
+   Handoffs 13 to 15. As in handoff 12, the agents were general-purpose agents told to
+   follow their definitions in `.claude/agents/`. The developer's definition forbids
+   touching owner-written code; its handoff quoted the owner's words and named the two
+   methods as the one exception. The limits were instructions, not enforced by the harness.
+   What the orchestrator checked after handoff 13, with git: the three commits change files
+   under `src`, `config`, `tests/unit` and `docs` and the README only; under `tests/unit`
+   every changed line is a comment; in `src/engine/order_book.cpp` the bodies of `cancel()`,
+   `best_bid()`, `best_ask()` and `state_hash()` are as they were; `fauxchange_engine` still
+   links `fauxchange_common` alone. After handoff 15: the commit changes six files under
+   `tests/conformance` and `tests/compat`, text only, and the session's record of the
+   tester's tool calls (20 reads, 25 commands, 7 edits) holds no call that names `src`,
+   `tests/unit`, `tools`, `bench` or `.worktrees`.
+   The developer's three points. (1) In the engine specification, 116 of the 118 failed
+   assertions report `NotImplemented`. The other two are one comparison in the two sections
+   of one test, `tests/unit/engine/test_cancel.cpp:28`: `cancel()` throws in the section
+   before it (line 18 or 23), so the order still rests and `depth()` now reports it. The
+   test still fails because `cancel()` is not written; nothing was done about it. (This
+   sentence first said "two lines above"; corrected after review round 4.) (2) The 14 seeded
+   depth tests pass
+   but carry the `[engine]` tag, which keeps them out of the must-pass set. The orchestrator
+   gave CI a required step for them (below). (3) The status in `docs/COMPATIBILITY.md` was
+   left for after the black-box run: handoff 14.
+   The tester's three questions. (1) Its three docstrings that no longer say "the owner's
+   code" were kept. (2) Whether `design.md` 7.5, which prescribes the old sentence for the
+   README of `tests/conformance`, gets a dated correction is the architect's and the
+   owner's; nothing was done. (3) Both READMEs say that no run was made on Linux; see CI
+   below.
+   Test round, run by the orchestrator on macOS at `d21d6e1`; the output is kept as
+   `test-results-2.txt`. Build with `-Werror` clean; must-pass unit tests 197 of 197, also
+   in the sanitizer build; the 14 seeded depth tests pass in both builds; the engine
+   specification 1 passed and 44 failed of 45, label `engine` 44 failed of 59; label
+   `feedspec` 101 of 101 failing, unchanged; formatting clean. Black-box tests: 655 passed
+   of 655, the 360 marked `waits_for_engine` among them, also against the sanitizer build.
+   CI. The orchestrator added two required steps to `.github/workflows/ci.yml`: the 14
+   seeded depth unit tests, and the black-box tests of `tests/conformance` and
+   `tests/compat` (entry 66). Until now CI ran no black-box test, so none had ever run on
+   Linux, which AC-29 asks for. The pull request made from the commit that adds this note
+   is their first run there; the next note gives the result.
+   Left for the owner, because only the owner edits these files: `CLAUDE.md` still says the
+   bodies in `src/engine/order_book.cpp` throw on purpose and that the engine tests are
+   expected to fail (lines 42 to 48, 107 and 108), and the three agent definitions still
+   say the `[engine]` tests fail as before (`backend-dev.md` 35 to 40 and 63 to 64,
+   `reviewer.md` 31 to 35, `qa.md` 75 to 78).
+16. 2026-12-28: the first CI run with black-box tests, and review round 4. Times are UTC.
+   CI. Pull request 2 was opened from `95c0d6b`. Its run, 52357856163, passed in all four
+   jobs: Ubuntu 26.04 with GCC 15.2.0 and macOS with AppleClang 21, each as a Release and
+   as a sanitizer build. Each job shows 197 of 197 must-pass unit tests, the 14 seeded
+   depth tests passing, and `655 passed` for the black-box tests, which is their first run
+   on Linux. The outcome of every step and the result lines of the logs are kept as
+   `ci-results-pr2.txt`, written by the orchestrator from `gh run view`.
+   Review round 4 (handoff 16): `CHANGES_REQUESTED`. With round 1 that is the second failed
+   review round of this ticket; rule 6 of the workflow stops at three.
+   The blocking issue. Section 7.5 of `design.md` fixes the note of AC-40 in `docs/PLAN.md`
+   word for word, under the owner's dated name. The developer's commit `df2cc85` (handoff
+   13) had changed its last sentence to say that a coding agent wrote the two methods. The
+   sentence was true, but it stood in the owner's note. The orchestrator's check after
+   handoff 13 compared files and method bodies and did not catch it. The reviewer offered
+   two ways out. The one that needs no change to the approved spec was taken (handoff 17,
+   `docs/DECISIONS.md`, entry 67): the note is restored, and a paragraph of its own below
+   it, marked as added by a coding agent on 2026-12-28, says what happened since. The
+   orchestrator compared the restored note with the block quote of `design.md` by script:
+   seven lines, equal line for line.
+   AC-39 and AC-40, which note 15 did not name. AC-39 says that no agent of the ticket
+   workflow writes or changes a method body under `src/engine`. Since `ca5f111` that is not
+   met as written, and cannot be while these bodies stand: the owner's instruction
+   ("Approvals") overrides it. The rest of AC-39 holds: levels go in through `add()` and
+   come out through `depth()`, and nothing stands in for either. AC-40 holds again after
+   handoff 17. Neither the ticket nor the spec was edited.
+   The reviewer's other notes, and what was done.
+   (1) Statements overtaken by the CI run ("no run was made on Linux", "on macOS"):
+   handoffs 17 and 18.
+   (2) The comment in `src/engine/order_book.cpp` that a call that throws leaves the book
+   as it was: made exact in handoff 17. It holds for the six checks that end in
+   `NotImplemented`, not for an allocation failure during the insertion.
+   (3) Two errors in the orchestrator's records: note 15 and `test-results-2.txt` said
+   `cancel()` throws "two lines above" line 28 of `test_cancel.cpp`; it throws at line 18
+   or 23. Both are corrected in place. And note 15 pointed to a next note for the CI
+   result, which is this one.
+   (4) Two things the reviewer could not check, run by the orchestrator on macOS:
+   `./build/bin/unit_tests "[no-such-tag-xyz]"` exits with status 2, so the CI step for the
+   seeded depth tests cannot pass by matching no test; `./build/bin/bench` with its default
+   workload still exits with status 1 and prints "No results: the matching engine is not
+   implemented yet."
+   (5) Left for the owner, nothing done: `depth()` lists every price in the two maps, which
+   is right while nothing empties a level, so if `cancel()` and matching are built on the
+   provisional members they must erase a level they empty; the sum of a level's quantities
+   is unchecked 64-bit arithmetic, as everywhere in `src/common/fixed_point.hpp`, and a
+   bound belongs to the owner's validation; a bench workload without a crossing order would
+   now print timings that measure no matching; `docs/COMPATIBILITY.md` still defines the
+   status `waiting`, which no row uses; the counts in `docs/PLAN.md`, `docs/DECISIONS.md`
+   and the CI comment ("14", "one test case passes") go stale as the engine is written; the
+   CI step pins the three Python packages but not what they depend on; the reviewer's
+   definition says the `[engine]` tests fail on `NotImplemented` only, and two of 118
+   assertions now fail otherwise (note 15).
+   (6) The reviewer notes that the owner's instruction names commit and push and no merge.
+   The orchestrator does not merge pull request 2 into `main` without the owner's word.
+   Test round after handoffs 17 and 18, run by the orchestrator on macOS at `bd760bb`. Both
+   builds clean with `-Werror`; must-pass unit tests 197 of 197 in both; the 14 seeded
+   depth tests pass in both (1391 assertions); the engine specification 1 passed and 44
+   failed of 45, 118 failed assertions; label `feedspec` 101 of 101 failing; every tracked
+   source file clean under `clang-format`; black-box tests 655 passed of 655 against the
+   Release build and against the sanitizer build.
+   Next: the fix goes back to the reviewer (round 5). Its answer, and the CI run of the
+   commit that adds this note, are in note 17.
+17. 2026-12-28: review round 5, and what the CI runs show. Times are UTC.
+   CI. Run 52367457891, on pull request 2 at `10a7a68`, passed in all four jobs with the
+   counts of the run in note 16: 197 of 197 must-pass unit tests, the 14 seeded depth
+   tests, `655 passed` for the black-box tests.
+   Review round 5 (handoff 19): `APPROVE`, no blocking issue. AC-40 holds again.
+   What the two CI runs show, which note 16 left out and `review-4.md` and `review-5.md`
+   list. The tests written for these criteria now pass on macOS and on Ubuntu: AC-1 to
+   AC-17, AC-21, AC-23, AC-26 to AC-29, AC-32, AC-33, AC-37, AC-41, AC-43, AC-44, and the
+   seeded instances of AC-24. AC-29, the same strings on both platforms, is shown for the
+   first time. AC-34 is still unproven: the tests pass with the loopback guard active, but
+   no run with the network off is shown. Not met as written, by the owner's instruction:
+   AC-39 (note 16), and the last clause of AC-31, that no engine specification test passes
+   because of code the owner did not write. One does since `ca5f111`: "depth lists levels
+   best first and stops at the requested count".
+   For the owner, not asked yet. AC-36 says no measured result is added, and `CLAUDE.md`
+   keeps measured results out of the README and the docs until the owner has measured
+   them. `docs/COMPATIBILITY.md` (lines 110 to 112 and 125) now carries dated pass reports
+   with a CI run number and the count `655 passed`, and the two READMEs of the black-box
+   tests say that the first CI run passed. The reviewer has read a pass report as a test
+   outcome and not a measurement in every round. Whether the owner reads it so is open.
+   Records. Row 16 pointed to note 15 for how the reviewer ran; the row now says it. The
+   test round at `bd760bb` (note 16) had no output file. It was run again at `10a7a68`,
+   which differs from `bd760bb` in records only, and is kept as `test-results-3.txt`,
+   together with the two checks of note 16, point (4). The reviewer corrects its own
+   round-4 text: where `review-4.md` says "six throws", the method has seven `throw`
+   statements in six checks. The file stays as it was returned.
+   No sixth review round (`docs/DECISIONS.md`, entry 68): the commit that adds this note
+   changes records only, which are this log, `review-5.md`, `test-results-3.txt` and
+   `DECISIONS.md`. Its message carries `[skip ci]`, so no CI run is spent on it; the last
+   run on code is the one above.
+   State. `ticket/0001-depth` is pushed and pull request 2 is open. It is not merged: the
+   owner's instruction names commit and push, and a merge into `main` waits for the owner's
+   word.
+18. 2026-12-28, about 20:17 UTC: the merge. The owner answered the orchestrator's question
+   about pull request 2 with "merge pr 2 aswell" ("Approvals"). The orchestrator merges
+   `ticket/0001-depth`, at the commit that adds this note, into `main` with a merge commit
+   made locally and no fast-forward, as for pull request 1 (`docs/DECISIONS.md`, entry 65),
+   and pushes `main`. The commit that adds this note changes this log only and carries
+   `[skip ci]`; the push of `main` starts a CI run on the merge commit. The id of the merge
+   commit and the result of that run are in git and on GitHub, not in this log, which is
+   merged with them.
