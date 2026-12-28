@@ -84,7 +84,8 @@ LimitParse parse_limit(std::string_view text) noexcept {
     return LimitParse{LimitStatus::Invalid, 0};
   }
 
-  // Leading zeros do not change the value, and nothing but zeros is zero.
+  // UNVERIFIED (U-18): the digits are read in base ten. Leading zeros do not change the
+  // value, and nothing but zeros is zero.
   const std::size_t first_significant = text.find_first_not_of('0');
   if (first_significant == std::string_view::npos) return LimitParse{LimitStatus::Invalid, 0};
   const std::string_view digits = text.substr(first_significant);

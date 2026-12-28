@@ -312,7 +312,7 @@ endpoints are clean or have documented exceptions.
   `tests/compat`. Each needs a server started with `seeded_books`.
 - What the endpoint does where the official docs settle nothing is `UNVERIFIED`: the error
   for each kind of bad request and its HTTP status, among other things. The list is in
-  [COMPATIBILITY.md](COMPATIBILITY.md#unverified), items 14 to 30.
+  [COMPATIBILITY.md](COMPATIBILITY.md#unverified), items 14 to 31.
 
 ---
 
