@@ -12,6 +12,7 @@ none.
 | 4 | architect (resumed) | 2026-12-28 02:39 (see note 5) | 2 min 28 s | The owner's three answers and the approval recorded in `design.md`: a status line, section 9, AC-32 specified in full, and the passages that had called a point open. One line added to the documentation list (ccxt's `fetch_order_book` is not supported yet). `openapi.yaml` unchanged. Checked by the orchestrator (note 5). | 0 | 200,238 (see note 5) | 24 |
 | 5 | backend-dev (in parallel with handoff 6) | 2026-12-28 02:44:33 | 28 min 52 s | Implementation, unit tests and the documentation of design 7.5, in 8 commits on `ticket/0001-depth-dev` (`ac65c70` to `0cf0c85`). Its report: clean `-Werror` build; must-pass set 197 of 197 (161 before, 36 new); label `engine` 59 of 59 failing (the 45 of the engine specification and 14 new waiting cases, each on `NotImplemented` from `OrderBook::add`); label `feedspec` 101 of 101 failing as before; existing client-library tests 8 of 8. No spec question. Nothing under `src/engine` changed (checked by the orchestrator, note 6). | 0 | 136,624 | 81 |
 | 6 | qa (in parallel with handoff 5) | 2026-12-28 02:44:33 | 49 min 9 s | Black-box tests in 10 commits on `ticket/0001-depth-qa` (`5d670ec` to `8330cfc`): 641 tests in `tests/conformance` (356 marked `waits_for_engine`, 475 marked `unverified`) and 6 new tests in `tests/compat` (4 marked `waits_for_engine`); `tests/conformance/README.md` rewritten for AC-45. Its report, against the server binary from before the ticket: conformance 610 failed and 31 passed, compat 6 failed and 8 passed, every failure because that binary has no depth endpoint and rejects `seeded_books`, except AC-37, which needs a build in the checkout. No test written for AC-35, AC-36, AC-38, AC-39, AC-40, AC-45, AC-46 (reviewer's). Seven questions (note 7). It also wrote a throwaway stand-in server outside the repository to check its tests (note 8). | 0 | 118,317 | 96 |
+| 7 | architect (resumed) | 2026-12-28 03:40 (sent between 03:39:48 and 03:41:34) | 2 min 6 s | Entry U-18 added to section 10 of `design.md` (how a `limit` written with leading zeros is read), with a pointer from 5.2 and from `openapi.yaml`, after the tester's question 4 (note 7). No behavior changed. It also reported four doubtful points in 5.2 and 5.4 and left them (note 9). | 0 | 225,473 (see note 5 on what the number covers) | 13 |
 
 ## Approvals
 
@@ -125,3 +126,23 @@ the owner, one line each, together with the spec, before the second approval.
    `c37ea3b`. The check covers what the tool calls name, which is all the record holds. The session scratch directory was shared by both agents, which the
    orchestrator had not thought of: the developer left copies of two CMake files and its
    test output there. The record shows no call of the tester that reads them.
+9. Test round 1, on the combined branch (`e04cc24`: handoffs 5 and 6 merged into
+   `ticket/0001-depth`), run by the orchestrator on macOS, 2026-12-28 about 03:37 UTC.
+   Build with `-Werror`: clean. `ctest -LE "engine|feedspec"`: 197 of 197 passed. Label
+   `engine`: 59 of 59 failed (45 of the engine specification, 14 waiting tests of this
+   ticket); label `feedspec`: 101 of 101 failed; every failure line names `NotImplemented`,
+   and the 14 waiting tests all stop at `OrderBook::add`. Sanitizer build (ASan and UBSan):
+   clean, 197 of 197, no report. Black-box tests: `-m "not waits_for_engine"` 285 passed in
+   `tests/conformance` and 10 in `tests/compat`, also against the sanitizer build; full run
+   295 passed and 360 failed, none skipped. The 360 are exactly the tests marked
+   `waits_for_engine`, and each failed because the seeded server exited at start-up with
+   "OrderBook::add is not implemented yet". The orchestrator does not count this as a
+   failed round under rule 6: the owner was told before approving the spec that these tests
+   fail until `add()` and `depth()` are written.
+   After that round the orchestrator sent the tester's question 4 to the architect
+   (handoff 7). The spec was approved before U-18 existed; adding it corrects the list of
+   unverified behaviors and changes no behavior, so the orchestrator did not go back to the
+   owner first, and reports it at the end. The architect's four doubtful points, left as
+   they are: other written forms of a number that `limit` refuses (`+5`, a space, `1e3`),
+   covered by U-6 only through the error table; exact path matching, a `GET` with a body,
+   and malformed HTTP, which are existing behavior this ticket does not change.
