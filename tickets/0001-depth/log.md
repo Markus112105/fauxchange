@@ -21,9 +21,10 @@ none.
 | 13 | backend-dev (a new run, see note 15) | 2026-12-28 17:55 (to the minute) | 15 min 11 s | By the owner's instruction ("Approvals"): `OrderBook::add()` for a GTC limit order that does not cross, `OrderBook::depth()`, and three data members marked provisional, in `src/engine`. Every other kind of order still throws `NotImplemented` from `add()`, and `cancel()`, `best_bid()`, `best_ask()` and `state_hash()` are untouched. Three commits (`ca5f111`, `399b641`, `df2cc85`): the code, the comments, and the docs that had become false. Its report: clean `-Werror` build; must-pass set 197 of 197; `[depth][engine]` 14 of 14, also in the sanitizer build; `[engine]~[depth]` 1 passed and 44 failed; `[feedspec]` 101 of 101 failing as before; the seeded server starts and answers. Three points for the orchestrator (note 15). | 0 | 262,117 | 92 |
 | 14 | backend-dev (resumed) | 2026-12-28, sent between 18:12 and 18:15 | 1 min 51 s | After the orchestrator's black-box run: `GET /api/v3/depth` is `working` in `docs/COMPATIBILITY.md`, and the sentence that said the client-library tests had not run against a seeded server is replaced. One commit, `3ba2ba6`. It ran no test. | 0 | 287,687 (see note 5 on what the number covers) | 9 |
 | 15 | qa (a new run, see note 15) | 2026-12-28, started between 18:14 and 18:17 | 7 min 28 s | The text in `tests/conformance` and `tests/compat` that said the tests marked `waits_for_engine` fail is made true: two marker descriptions, two READMEs, three docstrings. One commit, `d21d6e1`. No assertion, expected value, marker or test changed; the marker keeps its name. Its runs on macOS: 655, 360 (`-m waits_for_engine`) and 295 passed, 655 collected before and after. Three questions (note 15). | 0 | 212,417 | 52 |
-| 16 | reviewer (a new run, see note 15) | 2026-12-28, started between 18:37 and 18:41 | 35 min 29 s | `CHANGES_REQUESTED`, review round 4, at `95c0d6b`: the six commits after the merge. One blocking issue, in a document: the note of AC-40 in `docs/PLAN.md` had been reworded. The code needs no change by its reading: `add()` and `depth()` correct for what they claim, the narrow scope kept, no test changed, both new CI steps passed on Linux and macOS. Its answer, word for word, is in `review-4.md`. | 0 | 162,012 | 71 |
+| 16 | reviewer (a new run: a general-purpose agent told to follow its definition, as in handoff 12) | 2026-12-28, started between 18:37 and 18:41 | 35 min 29 s | `CHANGES_REQUESTED`, review round 4, at `95c0d6b`: the six commits after the merge. One blocking issue, in a document: the note of AC-40 in `docs/PLAN.md` had been reworded. The code needs no change by its reading: `add()` and `depth()` correct for what they claim, the narrow scope kept, no test changed, both new CI steps passed on Linux and macOS. Its answer, word for word, is in `review-4.md`. | 0 | 162,012 | 71 |
 | 17 | backend-dev (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 3 min 1 s | The blocking issue of round 4 and two of its notes. One commit, `bd760bb`: the note of AC-40 restored word for word with a dated paragraph of its own below it; `docs/COMPATIBILITY.md` says the tests also passed in CI on Linux; one comment in `src/engine/order_book.cpp` made exact, no line of code changed. It built nothing and ran no test, as told. | 1 | 322,714 (see note 5 on what the number covers) | 23 |
 | 18 | qa (resumed) | 2026-12-28, sent between 19:12 and 19:16 | 2 min 9 s | The sentences of its files that the CI run overtook ("no run was made on Linux", "run on macOS"). One commit, `998b47b`: two READMEs, two marker descriptions, one docstring; text only. Its runs on macOS: 655, 360 and 295 passed, 655 collected, as before. | 1 | 240,544 (see note 5 on what the number covers) | 16 |
+| 19 | reviewer (the agent of handoff 16, resumed) | 2026-12-28, sent between 19:31 and 19:33 | 5 min 42 s | `APPROVE`, review round 5, at `10a7a68`: the three commits after round 4. No blocking issue. The note of AC-40 equals the spec again; no line of code, no test and no `UNVERIFIED` mark changed. Its answer, word for word, is in `review-5.md`. | 0 | 255,967 (see note 5 on what the number covers) | 20 |
 
 ## Approvals
 
@@ -413,3 +414,36 @@ the owner, one line each, together with the spec, before the second approval.
    Release build and against the sanitizer build.
    Next: the fix goes back to the reviewer (round 5). Its answer, and the CI run of the
    commit that adds this note, are in note 17.
+17. 2026-12-28: review round 5, and what the CI runs show. Times are UTC.
+   CI. Run 52367457891, on pull request 2 at `10a7a68`, passed in all four jobs with the
+   counts of the run in note 16: 197 of 197 must-pass unit tests, the 14 seeded depth
+   tests, `655 passed` for the black-box tests.
+   Review round 5 (handoff 19): `APPROVE`, no blocking issue. AC-40 holds again.
+   What the two CI runs show, which note 16 left out and `review-4.md` and `review-5.md`
+   list. The tests written for these criteria now pass on macOS and on Ubuntu: AC-1 to
+   AC-17, AC-21, AC-23, AC-26 to AC-29, AC-32, AC-33, AC-37, AC-41, AC-43, AC-44, and the
+   seeded instances of AC-24. AC-29, the same strings on both platforms, is shown for the
+   first time. AC-34 is still unproven: the tests pass with the loopback guard active, but
+   no run with the network off is shown. Not met as written, by the owner's instruction:
+   AC-39 (note 16), and the last clause of AC-31, that no engine specification test passes
+   because of code the owner did not write. One does since `ca5f111`: "depth lists levels
+   best first and stops at the requested count".
+   For the owner, not asked yet. AC-36 says no measured result is added, and `CLAUDE.md`
+   keeps measured results out of the README and the docs until the owner has measured
+   them. `docs/COMPATIBILITY.md` (lines 110 to 112 and 125) now carries dated pass reports
+   with a CI run number and the count `655 passed`, and the two READMEs of the black-box
+   tests say that the first CI run passed. The reviewer has read a pass report as a test
+   outcome and not a measurement in every round. Whether the owner reads it so is open.
+   Records. Row 16 pointed to note 15 for how the reviewer ran; the row now says it. The
+   test round at `bd760bb` (note 16) had no output file. It was run again at `10a7a68`,
+   which differs from `bd760bb` in records only, and is kept as `test-results-3.txt`,
+   together with the two checks of note 16, point (4). The reviewer corrects its own
+   round-4 text: where `review-4.md` says "six throws", the method has seven `throw`
+   statements in six checks. The file stays as it was returned.
+   No sixth review round (`docs/DECISIONS.md`, entry 68): the commit that adds this note
+   changes records only, which are this log, `review-5.md`, `test-results-3.txt` and
+   `DECISIONS.md`. Its message carries `[skip ci]`, so no CI run is spent on it; the last
+   run on code is the one above.
+   State. `ticket/0001-depth` is pushed and pull request 2 is open. It is not merged: the
+   owner's instruction names commit and push, and a merge into `main` waits for the owner's
+   word.
