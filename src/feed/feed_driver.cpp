@@ -19,6 +19,12 @@ DesyncCause cause_of(InvariantViolation violation) {
   return DesyncCause::CrossedBook;
 }
 
+// Whether `levels` has an entry for `price`, whatever its quantity.
+bool names_price(const std::vector<BookLevel>& levels, Price price) {
+  return std::any_of(levels.begin(), levels.end(),
+                     [price](const BookLevel& level) { return level.price == price; });
+}
+
 }  // namespace
 
 FeedDriver::FeedDriver(const FeedConfig& config, std::string symbol)
@@ -38,7 +44,10 @@ void FeedDriver::lose_trust(SyncEvent event, DesyncCause cause, Timestamp at) {
   notice_ = std::string(to_string(cause));
 }
 
-void FeedDriver::forget_requests() {
+// Drops what belonged to a book that is gone: its past states, and the requests made for it.
+// Update IDs from before a break must not be matched with what comes after it.
+void FeedDriver::forget_old_book() {
+  recent_books_.clear();
   sync_request_.reset();
   reference_request_.reset();
   waiting_reference_.reset();
@@ -47,13 +56,21 @@ void FeedDriver::forget_requests() {
 // Throws the book away and begins the documented procedure again from step 2.
 void FeedDriver::start_over(Timestamp at) {
   book_.reset();
-  forget_requests();
+  forget_old_book();
   next_sync_request_at_ = at;
   machine_.on(SyncEvent::ResyncStarted);
 }
 
+// Keeps the top of the book for display. Unlike recent_books_, this outlives the book.
 void FeedDriver::remember_book() {
   shown_book_ = book_.view(kDisplayLevels);
+}
+
+// Keeps the whole book as it is now, so that a reference which arrives late can still be
+// compared with it. `diff` is what the book has just been changed by.
+void FeedDriver::record_state(const DepthDiff& diff) {
+  recent_books_.push_back(PastBook{book_.view(), diff});
+  if (recent_books_.size() > kRecentBooks) recent_books_.pop_front();
 }
 
 void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
@@ -111,23 +128,29 @@ void FeedDriver::count_misaligned(std::uint64_t reference_update_id, Timestamp a
 }
 
 void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at) {
-  switch (align(book_.update_id(), reference.last_update_id)) {
-    case AlignmentDecision::CompareNow:
-      waiting_reference_.reset();
-      compare(reference, at);
-      return;
-    case AlignmentDecision::Wait:
-      if (!waiting_reference_) waiting_reference_ = reference;
-      return;
-    case AlignmentDecision::Discard:
-      waiting_reference_.reset();
-      count_misaligned(reference.last_update_id, at);
-      return;
+  const auto state = std::find_if(
+      recent_books_.begin(), recent_books_.end(),
+      [&](const PastBook& past) { return past.book.update_id == reference.last_update_id; });
+  if (state != recent_books_.end()) {
+    waiting_reference_.reset();
+    compare(state, reference, at);
+    return;
   }
+
+  // Not a state the book has been in lately. It may be one the book has yet to reach.
+  if (align(book_.update_id(), reference.last_update_id) == AlignmentDecision::Wait) {
+    if (!waiting_reference_) waiting_reference_ = reference;
+    return;
+  }
+  waiting_reference_.reset();
+  count_misaligned(reference.last_update_id, at);
 }
 
-void FeedDriver::compare(const DepthSnapshot& reference, Timestamp at) {
-  const ReconcileReport report = reconcile(book_.view(), reference, reconcile_options_);
+// Compares `state` with a reference at the same update ID. The verdict is on the current book
+// too: it was made from this state by applying diffs, and nothing shows that they repaired
+// what was wrong with it.
+void FeedDriver::compare(PastBooks::iterator state, const DepthSnapshot& reference, Timestamp at) {
+  const ReconcileReport report = reconcile(state->book, reference, reconcile_options_);
   history_.record_reconcile(report, at);
   if (report.status != ReconcileStatus::Compared) return;
   match_is_current_ = true;
@@ -138,10 +161,28 @@ void FeedDriver::compare(const DepthSnapshot& reference, Timestamp at) {
     return;
   }
   // The retention rule: a level the exchange no longer reports is dropped here.
-  for (const GhostLevel& ghost : report.ghosts) {
-    static_cast<void>(book_.erase_level(ghost.side, ghost.price));
-  }
+  for (const GhostLevel& ghost : report.ghosts)
+    prune_ghost(state, ghost);
   if (!report.ghosts.empty()) remember_book();
+}
+
+// Removes a ghost found in `state` from that state and from the ones after it, up to the first
+// diff that names its price. That diff is newer than the reference, so from there on the level
+// is what the exchange last said it is, even if the quantity is the same. If no diff has named
+// it, the ghost is still in the current book and is removed from there as well.
+void FeedDriver::prune_ghost(PastBooks::iterator state, const GhostLevel& ghost) {
+  const bool is_bid = ghost.side == BookSide::Bid;
+  const auto erase_from = [&](BookView& book) {
+    std::erase_if(is_bid ? book.bids : book.asks,
+                  [&](const BookLevel& level) { return level.price == ghost.price; });
+  };
+
+  erase_from(state->book);
+  for (++state; state != recent_books_.end(); ++state) {
+    if (names_price(is_bid ? state->diff.bids : state->diff.asks, ghost.price)) return;
+    erase_from(state->book);
+  }
+  static_cast<void>(book_.erase_level(ghost.side, ghost.price));
 }
 
 DriverActions FeedDriver::on_connected(Timestamp at) {
@@ -160,7 +201,7 @@ DriverActions FeedDriver::on_disconnected(Timestamp at, std::string_view reason)
   if (!reason.empty()) notice_ = "no connection: " + std::string(reason);
   // Diffs buffered before the break cannot be joined to what comes after it.
   book_.reset();
-  forget_requests();
+  forget_old_book();
   return {};
 }
 
@@ -177,6 +218,7 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
       break;
     case DiffOutcome::Applied:
       remember_book();
+      record_state(diff);
       check_invariants(received_at);
       if (waiting_reference_ && book_.synced()) {
         const DepthSnapshot reference = *waiting_reference_;
@@ -187,7 +229,7 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
       // BookSync has already discarded the book and kept this diff as the first buffered
       // event of the resync, so the book must not be reset here.
       lose_trust(SyncEvent::GapDetected, DesyncCause::Gap, received_at);
-      forget_requests();
+      forget_old_book();
       next_sync_request_at_ = received_at;
       machine_.on(SyncEvent::ResyncStarted);
       break;
@@ -216,11 +258,18 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
       case SnapshotOutcome::Synced:
         machine_.on(SyncEvent::BookSynced);
         notice_.clear();
-        retry_delay_ = kSnapshotRetryDelay;
         match_is_current_ = false;  // a new book: the last comparison was of the old one
         next_reconcile_at_ = at + config_.reconcile.interval;
         remember_book();
+        record_state(DepthDiff{});
         check_invariants(at);
+        if (book_.synced()) {
+          retry_delay_ = kSnapshotRetryDelay;
+        } else {
+          // The new book broke an invariant and is already gone. The next snapshot may well be
+          // no better, so this counts as a snapshot that could not be used.
+          retry_sync_later(at);
+        }
         break;
       case SnapshotOutcome::TooOld:
         retry_sync_later(at);
@@ -321,6 +370,7 @@ FeedView FeedDriver::view(std::size_t max_levels, Timestamp now) {
     rate.bid_percent = match_percent(sample->bids);
     rate.ask_percent = match_percent(sample->asks);
     rate.compare_levels = reconcile_options_.compare_levels;
+    rate.update_id = sample->update_id;
     rate.at = sample->at;
     rate.passed = sample->passed;
     rate.of_current_book = match_is_current_;
