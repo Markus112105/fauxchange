@@ -5,8 +5,10 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/redirect_error.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/beast/core/error.hpp>
 #include <boost/beast/core/flat_buffer.hpp>
@@ -24,7 +26,9 @@
 #include <boost/system/system_error.hpp>
 
 #include <charconv>
+#include <chrono>
 #include <exception>
+#include <memory>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -63,6 +67,39 @@ std::optional<std::chrono::seconds> parse_retry_after(std::string_view text) {
   return std::chrono::seconds(seconds);
 }
 
+// A name lookup and the time by which it has to be done.
+struct Lookup {
+  Lookup(asio::io_context& io, asio::steady_timer::time_point give_up_at)
+      : resolver(io), timer(io, give_up_at) {}
+
+  tcp::resolver resolver;
+  asio::steady_timer timer;
+  // What the caller sees if the timer runs out first.
+  boost::system::error_code error = beast::error::timeout;
+  tcp::resolver::results_type endpoints;
+};
+
+// Finds the host's addresses, or throws a timeout at `give_up_at`. A lookup cannot be
+// interrupted: cancelling the resolver has no effect until the system call returns. So the
+// timer is what is waited for, and an answer ends the wait early. A lookup that is given up
+// on finishes by itself later; the handler keeps what it needs alive until then.
+asio::awaitable<tcp::resolver::results_type> resolve(asio::io_context& io,
+                                                     const RestClientConfig& config,
+                                                     asio::steady_timer::time_point give_up_at) {
+  const auto lookup = std::make_shared<Lookup>(io, give_up_at);
+  lookup->resolver.async_resolve(
+      config.host, std::to_string(config.port),
+      [lookup](const boost::system::error_code& error, tcp::resolver::results_type endpoints) {
+        lookup->error = error;
+        lookup->endpoints = std::move(endpoints);
+        lookup->timer.cancel();
+      });
+  boost::system::error_code ignored;
+  co_await lookup->timer.async_wait(asio::redirect_error(asio::use_awaitable, ignored));
+  if (lookup->error) throw boost::system::system_error(lookup->error);
+  co_return lookup->endpoints;
+}
+
 std::string describe(const boost::system::error_code& error, const RestClientConfig& config) {
   if (error == beast::error::timeout) {
     return "timed out after " + std::to_string(config.timeout.count()) + " s";
@@ -98,15 +135,14 @@ asio::awaitable<HttpResult> RestClient::State::fetch(std::shared_ptr<State> stat
   const RestClientConfig& config = state->config;
   HttpResult result;
   try {
-    tcp::resolver resolver(state->io);
+    // One deadline covers everything from here to the end of the response.
+    const auto deadline = std::chrono::steady_clock::now() + config.timeout;
     ssl::stream<beast::tcp_stream> stream(state->io, state->tls);
     auto& tcp_layer = beast::get_lowest_layer(stream);
 
-    const auto endpoints = co_await resolver.async_resolve(config.host, std::to_string(config.port),
-                                                           asio::use_awaitable);
+    const auto endpoints = co_await resolve(state->io, config, deadline);
 
-    // One deadline covers everything from here to the end of the response.
-    tcp_layer.expires_after(config.timeout);
+    tcp_layer.expires_at(deadline);
     co_await tcp_layer.async_connect(endpoints, asio::use_awaitable);
 
     prepare_tls_for_host(stream, config.host);

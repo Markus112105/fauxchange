@@ -28,7 +28,7 @@ struct RestClientConfig {
   std::uint16_t port = 443;
   /// PEM file of trusted certificate authorities. Empty means the system trust store.
   std::string ca_file;
-  /// One deadline for the whole request: connect, TLS handshake, send, receive.
+  /// One deadline for the whole request: name lookup, connect, TLS handshake, send, receive.
   std::chrono::seconds timeout{10};
   /// A response body larger than this is an error.
   std::size_t max_body_bytes = std::size_t{16} * 1024 * 1024;
