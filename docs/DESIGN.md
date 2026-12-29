@@ -292,8 +292,12 @@ a stale book is never on screen looking like a live one. The same goes for DEMO 
 scripted states.
 
 Trust is lost on: a gap in update IDs, a lost connection, a stalled stream, a failed
-reconciliation, a violated invariant, and a requested resync. It is regained only by
-completing the exchange's documented sync procedure again.
+reconciliation, three checks in a row that could not be lined up with the book, a violated
+invariant, and a requested resync. Two cases count as a stalled stream although trades still
+arrive: a reference snapshot that is ahead of the book and is not reached within one check
+interval, and a book that no diff has changed for `invariants.stall_seconds` while the latest
+check got no answer or may not be made. Trust is regained only by completing the exchange's
+documented sync procedure again.
 
 ### Reconciliation, and why update IDs must match
 
@@ -436,17 +440,25 @@ logged in [DECISIONS.md](DECISIONS.md).
   was added for it.
 - **Requests to the exchange are paced by the driver.** A sync snapshot that fails or cannot
   be used is retried after 1 s, then 2 s, 4 s and so on up to 60 s, and a sync resets the
-  wait. A resync asked for with `r` is ignored within 10 s of the last one, and a symbol
+  wait. Resyncs have a wait of their own: the first after a loss of trust starts at once, the
+  next after 1 s, then 2 s, 4 s and so on up to 60 s, and only a check that passed resets it.
+  The later of the two waits counts. A lost connection adds nothing to either; the WebSocket
+  client has its own back-off. A resync asked for with `r` is ignored within 10 s of the last one, and a symbol
   switch within 5 s of the last. A `limit=5000` snapshot costs 250 of the 6000 request
   weight a minute allows; a fixed one-second retry would spend 15000. A symbol switch
   replaces the driver, so the old driver hands all of its pacing to the new one: a
-  rate-limit pause, a retry wait in progress, how long the next wait will be, and when the
-  last requested resync was carried out. A rate-limit answer to a request made before the
+  rate-limit pause, the wait in progress, how long the next retry and the next resync will
+  wait, and when the last requested resync was carried out. A rate-limit answer to a request made before the
   switch still counts. With nothing failing, the most the keys can cause is 12 switches and
   6 resyncs a minute, 4500 of the 6000. While the snapshot a sync needs is being held back
   (the stream is connected, the book is not yet trusted) and there is no other notice to
   show, the view's notice says so. A reconcile request held back on a trusted book shows
   nothing.
+  Two known limits. With `reconcile.interval_seconds` longer than `invariants.stall_seconds`,
+  a quiet symbol stalls before a check can pass, so its resync wait grows and it is trusted
+  less of the time. And the waits are kept as wall-clock times: a system clock set back by an
+  hour can delay a resync by up to that long. The book is shown as untrusted meanwhile, and
+  `r` ends the wait, unless `r` had been used shortly before the clock was changed.
 - **The viewer believes a view only when everything agrees.** A book is drawn as live when
   the view is trusted, its state is SYNCED and the feed is running. A stopped feed gets a
   STOPPED badge in place of its last state, and its last match rate, counters and clock
@@ -530,12 +542,16 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
    never fires while the connection is up. `is_stalled()` only compares two times; what
    counts as a message is decided in `FeedDriver` and is a few lines to change.
    One case the stall check does not catch: depth diffs stop while trades keep arriving.
-   **Answered (2026-12-29): the reference snapshots catch it.** What counts as a message is
-   unchanged. But a reference that is still ahead of the book one check interval after it
-   arrived shows that the exchange had updates the stream never delivered. The driver then
-   stops trusting the book, records a stalled stream, and replaces the connection. It does the
-   same, with a cause of its own, after three checks in a row that could not be lined up with
-   the book.
+   **Answered (2026-12-29): the checks catch it, whether or not they are answered.** What
+   counts as a message is unchanged. A reference that is still ahead of the book one check
+   interval after it arrived shows that the exchange had updates the stream never delivered.
+   If the latest check failed, or is due and held back by a pause the exchange asked for, a
+   book that no diff has changed for `stall_seconds` is given up on without that proof. In
+   both cases the driver stops trusting the book, records a stalled stream, and replaces the
+   connection. None of this happens before the next check is due, so with a long
+   `reconcile.interval_seconds` a stopped stream can go unnoticed for that long, and then for
+   one interval more while the reference waits. Three checks in a row that could not be lined
+   up with the book end the trust in it too, with a cause of their own.
 6. **How deep the reference snapshot goes.** The ghost rule can only judge prices the
    reference covers. `reconcile.snapshot_limit` is 1000 (request weight 50); 5000 would
    cover far more of the book at weight 250 per check. Whether the exchange ever leaves a
@@ -564,11 +580,13 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
     the agent and makes these choices, each of which the owner may want inside the verifier
     instead: ghost levels are erased only after a reconciliation that passed; trouble while
     the book is already untrusted is not a second desync; a reference that never lines up
-    with the book is counted as misaligned when the next one is due (the driver builds that
-    report itself); and what counts as a message for the stall check. Moving any of them
+    with the book is counted as misaligned (the driver builds that report itself); how long a
+    reference may stay ahead of the book, how many misaligned checks in a row end the trust,
+    and when a book that stands still and cannot be checked is given up on; and what counts as
+    a message for the stall check. Moving any of them
     means widening the verifier's interface. Since 2026-12-29 the driver also holds the
-    remembered book states of question 1 and the wait after a fresh snapshot that breaks an
-    invariant. Still open.
+    remembered book states of question 1 and the waits before a sync snapshot is asked for
+    again. Still open.
 11. **Loose ends in the specification.** `InvariantViolation::StalledStream` is returned by
     no function (the driver calls `is_stalled()` directly), and a few cells of the state
     machine's transition table are left blank by the tests (the header shows which).
