@@ -1,0 +1,75 @@
+name: Bug report
+description: Something crashes, gives a wrong result, or does not build.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - **Security problem?** Do not open an issue. Report it privately as described in [SECURITY.md](https://github.com/Markus112105/fauxchange/blob/main/SECURITY.md).
+        - **Never paste real API keys**, here or in logs. Issues are public.
+        - **Failing tests labeled `engine` or `feedspec` are not bugs.** They fail on purpose until the code they describe is written. A mistake in such a test is worth reporting.
+
+  - type: dropdown
+    id: program
+    attributes:
+      label: Which program?
+      options:
+        - viewer
+        - capture
+        - fauxchange server
+        - build or tests
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps or command to reproduce
+      placeholder: ./build/bin/viewer --demo tests/fixtures/binance_us_btcusdt_2026-12-13.jsonl
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`. There are no releases yet.
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS and version
+      placeholder: macOS 15.5, Ubuntu 24.04
+    validations:
+      required: true
+
+  - type: input
+    id: compiler
+    attributes:
+      label: Compiler and version
+      description: First line of `c++ --version`, or of the compiler you told CMake to use.
+    validations:
+      required: true
+
+  - type: input
+    id: exchange
+    attributes:
+      label: Exchange in the config (optional)
+      description: Only matters for capture and the viewer's live mode.
+      placeholder: binance.us, or "not applicable / DEMO mode"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output (optional)
+      description: Formatted as a code block automatically. Remove any real keys first.
+      render: text

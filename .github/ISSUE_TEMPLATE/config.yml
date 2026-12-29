@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Markus112105/fauxchange/security/advisories/new
+    about: Opens a private report to the maintainer. Please do not use a public issue.
