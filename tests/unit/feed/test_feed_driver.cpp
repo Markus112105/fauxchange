@@ -1,11 +1,10 @@
 // Tests for FeedDriver (src/feed/feed_driver.hpp), the glue that drives BookSync and the
 // verifier from what the feed clients deliver.
 //
-// The driver is not owner-written, but it cannot do anything without the owner-written
-// pieces, so these tests fail with a TODO(phase-V) message until Phase V is implemented.
-// They carry the [feedspec] tag for that reason. Once BookSync and the verifier pass their
-// own tests, these show that the pieces work together: no I/O is involved, only fixture
-// files and a clock the test moves by hand.
+// The driver cannot do anything without BookSync and the verifier, so most of these tests
+// carry the [feedspec] tag too. BookSync and the verifier have tests of their own; these show
+// that the pieces work together: no I/O is involved, only fixture files and a clock the test
+// moves by hand.
 
 #include "common/clock.hpp"
 #include "feed/feed_config.hpp"
@@ -285,7 +284,7 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
 
 TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "[pacing]") {
   // pacing(), inherit() and block_rest_until() touch only the driver's own bookkeeping, so
-  // this much can run today, unlike the tests tagged [feed_driver].
+  // this test is not tagged [feedspec].
   FeedDriver first(test_config(), "TESTUSDT");
   CHECK(first.pacing().rest_blocked_until == Timestamp{});
   CHECK(first.pacing().next_sync_request_at == Timestamp{});
@@ -554,6 +553,190 @@ TEST_CASE("driver: snapshots that break an invariant are asked for less and less
   break_and_expect_retry_after(std::chrono::seconds(1));
 }
 
+namespace {
+
+// A driver on a stream that is healthy except for the gaps a test puts in it.
+struct GappyStream {
+  FeedDriver driver{test_config(), "TESTUSDT"};
+  Timestamp now = kStart;
+  std::uint64_t id = 500;
+
+  GappyStream() {
+    static_cast<void>(driver.on_connected(now));
+    answer(only_request(driver.on_diff(diff_to(id, {}, {}), now)));
+  }
+
+  // Answers a request with a snapshot that agrees with the stream.
+  void answer(const SnapshotRequest& request) {
+    static_cast<void>(driver.on_snapshot(
+        request.id, {id, {level("100.00", "1.0")}, {level("101.00", "1.0")}}, now));
+    REQUIRE(driver.view(10, now).trustworthy);
+  }
+
+  DriverActions gap() {
+    id += 5;
+    return driver.on_diff(diff_to(id, {}, {}), now);
+  }
+
+  void pass_a_check() {
+    now = now + std::chrono::seconds(10);
+    answer(only_request(driver.on_tick(now)));
+    REQUIRE(driver.view(10, now).match->passed);
+  }
+
+  // Ticks until `wait` is over and answers the request that must come then, not before.
+  void expect_resync_after(std::chrono::seconds wait) {
+    CAPTURE(wait.count());
+    CHECK_FALSE(driver.view(10, now).trustworthy);
+    CHECK(driver.on_tick(now + (wait - std::chrono::milliseconds(1))).snapshot_requests.empty());
+    now = now + wait;
+    answer(only_request(driver.on_tick(now)));
+  }
+};
+
+}  // namespace
+
+TEST_CASE("driver: a fault that returns after every sync is resynced less and less often",
+          "[feed_driver][feedspec]") {
+  // Each sync works, so the retry wait for failed snapshots never grows. What is missing is a
+  // check that passed: until there is one, each resync waits longer than the one before.
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+
+  stream.answer(only_request(stream.gap()));  // the first is free
+  CHECK(stream.gap().snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(1));
+  CHECK(stream.gap().snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(2));
+
+  SECTION("whatever the fault is") {
+    // Now a diff that crosses the book.
+    ++stream.id;
+    CHECK(driver.on_diff(diff_to(stream.id, {level("105.00", "1.0")}, {}), stream.now)
+              .snapshot_requests.empty());
+    static_cast<void>(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now));
+    stream.expect_resync_after(std::chrono::seconds(4));
+
+    // And a check that fails.
+    stream.now = stream.now + std::chrono::seconds(10);
+    const SnapshotRequest check = only_request(driver.on_tick(stream.now));
+    static_cast<void>(driver.on_snapshot(
+        check.id, {stream.id, {level("100.00", "9.0")}, {level("101.00", "1.0")}}, stream.now));
+    CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(8));
+  }
+  SECTION("up to a minute") {
+    for (const int wait : {4, 8, 16, 32, 60, 60}) {
+      static_cast<void>(stream.gap());
+      driver.on_trade(a_trade(1), stream.now + std::chrono::seconds(wait / 2));
+      driver.on_trade(a_trade(2), stream.now + std::chrono::seconds(wait - 1));
+      stream.expect_resync_after(std::chrono::seconds(wait));
+    }
+  }
+  SECTION("until a check has passed") {
+    stream.pass_a_check();
+    stream.answer(only_request(stream.gap()));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(1));
+  }
+  SECTION("a new connection neither ends the wait nor starts the count again") {
+    static_cast<void>(stream.gap());  // the next request is 4 s from now
+    static_cast<void>(driver.on_disconnected(stream.now, "reset"));
+    static_cast<void>(driver.on_connected(stream.now));
+    CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(4));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(8));
+  }
+  SECTION("a resync asked for by the user starts at once and leaves the count alone") {
+    static_cast<void>(driver.request_resync(stream.now));
+    stream.answer(only_request(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now)));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(4));
+  }
+}
+
+TEST_CASE("driver: a book lost over its checks waits its turn after the reconnect too",
+          "[feed_driver][feedspec]") {
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+  stream.answer(only_request(stream.gap()));  // the free one
+
+  stream.now = stream.now + std::chrono::seconds(10);
+  const SnapshotRequest check = only_request(driver.on_tick(stream.now));
+  static_cast<void>(driver.on_snapshot(check.id, {stream.id + 50, {}, {}}, stream.now));
+  stream.now = stream.now + std::chrono::seconds(10);
+  REQUIRE(driver.on_tick(stream.now).reconnect_reason == "depth updates stopped");
+
+  static_cast<void>(driver.on_disconnected(stream.now, "depth updates stopped"));
+  static_cast<void>(driver.on_connected(stream.now));
+  CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(1));
+}
+
+TEST_CASE("driver: of the waits before a sync snapshot the longest counts",
+          "[feed_driver][feedspec]") {
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+  stream.answer(only_request(stream.gap()));
+  for (const int wait : {1, 2, 4}) {
+    static_cast<void>(stream.gap());
+    stream.expect_resync_after(std::chrono::seconds(wait));
+  }
+
+  SECTION("a failed snapshot does not shorten a resync wait") {
+    // The wait is taken over while a request is out, and then that request fails.
+    static_cast<void>(stream.gap());
+    FeedDriver::Pacing pacing = driver.pacing();
+    REQUIRE(pacing.next_sync_request_at == stream.now + std::chrono::seconds(8));
+    FeedDriver next(test_config(), "TESTUSDT");
+    static_cast<void>(next.on_connected(stream.now));
+    const SnapshotRequest out = only_request(next.on_diff(diff_to(1, {}, {}), stream.now));
+    next.inherit(pacing);
+    static_cast<void>(
+        next.on_snapshot_failed(out.id, "timed out", false, std::chrono::seconds(0), stream.now));
+    CHECK(next.pacing().next_sync_request_at == stream.now + std::chrono::seconds(8));
+  }
+  SECTION("a resync wait does not shorten a pause the exchange asked for") {
+    driver.block_rest_until(stream.now + std::chrono::seconds(20));
+    CHECK(stream.gap().snapshot_requests.empty());
+    CHECK(driver.on_tick(stream.now + std::chrono::seconds(19)).snapshot_requests.empty());
+    CHECK(driver.on_tick(stream.now + std::chrono::seconds(20)).snapshot_requests.size() == 1);
+  }
+}
+
+TEST_CASE("driver pacing: the wait between resyncs is handed on, and never loosened", "[pacing]") {
+  FeedDriver first(test_config(), "TESTUSDT");
+  CHECK(first.pacing().resync_delay == std::chrono::seconds(0));
+
+  FeedDriver::Pacing learned;
+  learned.resync_delay = std::chrono::seconds(8);
+  first.inherit(learned);
+  FeedDriver second(test_config(), "OTHERUSDT");
+  second.inherit(first.pacing());
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(8));
+
+  second.inherit(FeedDriver::Pacing{});
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(8));
+  learned.resync_delay = std::chrono::seconds(32);
+  second.inherit(learned);
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(32));
+}
+
+TEST_CASE("driver: a switch of symbol does not start the count of resyncs again",
+          "[feed_driver][feedspec]") {
+  GappyStream old_symbol;
+  old_symbol.answer(only_request(old_symbol.gap()));
+  static_cast<void>(old_symbol.gap());
+  old_symbol.expect_resync_after(std::chrono::seconds(1));
+
+  GappyStream new_symbol;
+  new_symbol.now = old_symbol.now;
+  new_symbol.driver.inherit(old_symbol.driver.pacing());
+  CHECK(new_symbol.gap().snapshot_requests.empty());
+  new_symbol.expect_resync_after(std::chrono::seconds(2));
+}
+
 // ---------------------------------------------------------------------------------------
 // Losing trust and getting it back
 // ---------------------------------------------------------------------------------------
@@ -599,6 +782,24 @@ TEST_CASE("driver: a gap stops the book being trusted and starts a resync",
   CHECK(view.book.bids ==
         Levels{level("20.50", "1.0"), level("20.00", "1.0"), level("19.00", "1.0")});
   CHECK(view.desync_total == 1);  // the history keeps what happened
+}
+
+TEST_CASE("driver: a diff that crosses the book stops it being trusted",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;  // best bid 99.50, best ask 100.50
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.synced_at;
+
+  static_cast<void>(driver.on_diff(diff_to(114, {level("100.40", "1.0")}, {}), at));
+  CHECK(driver.view(10, at).trustworthy);
+  static_cast<void>(driver.on_diff(diff_to(115, {level("100.60", "1.0")}, {}), at));
+
+  const FeedView view = driver.view(10, at);
+  CHECK(view.state == SyncState::Resyncing);
+  CHECK_FALSE(view.trustworthy);
+  REQUIRE(view.last_desync.has_value());
+  CHECK(view.last_desync->cause == DesyncCause::CrossedBook);
+  CHECK(view.desync_total == 1);
 }
 
 TEST_CASE("driver: a lost connection stops the book being trusted until it has resynced",
@@ -1088,6 +1289,174 @@ TEST_CASE("driver: a ghost the exchange has set again since is kept", "[feed_dri
   CHECK(view.trustworthy);
   CHECK(view.book.bids ==
         Levels{level("99.50", "0.7"), level("98.00", quantity), level("97.00", "2.0")});
+}
+
+TEST_CASE("driver: a waiting reference is compared once the book reaches its update ID",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  // As of 115, two updates ahead of the book, which only the second of them makes match.
+  DepthSnapshot reference = synced.matching_reference();
+  reference.last_update_id = 115;
+  reference.bids.front() = level("99.50", "0.9");
+  static_cast<void>(driver.on_snapshot(request.id, reference, at));
+  static_cast<void>(driver.on_diff(diff_to(114, {level("99.50", "0.8")}, {}), at));
+  CHECK(driver.view(10, at).reconciles_compared == 0);
+
+  SECTION("and passes if the book matches it there") {
+    static_cast<void>(driver.on_diff(diff_to(115, {level("99.50", "0.9")}, {}), at));
+    const FeedView view = driver.view(10, at);
+    CHECK(view.reconciles_compared == 1);
+    CHECK(view.reconciles_misaligned == 0);
+    REQUIRE(view.match.has_value());
+    CHECK(view.match->passed);
+    CHECK(view.match->update_id == 115);
+    CHECK(view.trustworthy);
+  }
+  SECTION("and fails if the book differs from it there") {
+    static_cast<void>(driver.on_diff(diff_to(115, {level("99.50", "0.5")}, {}), at));
+    const FeedView view = driver.view(10, at);
+    CHECK(view.reconciles_compared == 1);
+    CHECK_FALSE(view.trustworthy);
+    REQUIRE(view.last_desync.has_value());
+    CHECK(view.last_desync->cause == DesyncCause::ReconcileFailed);
+  }
+}
+
+TEST_CASE("driver: a reference asked for before a resync is dropped", "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  // It is as of 411, which the book reaches only after the resync, and would fail there.
+  const DepthSnapshot old_reference{411, {level("1.00", "1.0")}, {level("2.00", "1.0")}};
+
+  const bool arrived_before = GENERATE(true, false);
+  CAPTURE(arrived_before);
+  if (arrived_before) static_cast<void>(driver.on_snapshot(request.id, old_reference, at));
+
+  const Fixture later = fixture("synthetic/gap.jsonl");
+  const SnapshotRequest resync = only_request(driver.on_diff(diff_at(later, 3), at));
+  static_cast<void>(driver.on_diff(diff_at(later, 4), at));
+  static_cast<void>(driver.on_snapshot(resync.id, snapshot_at(later, 5), at));
+  static_cast<void>(driver.on_diff(diff_to(411, {level("20.50", "7.0")}, {}), at));
+  if (!arrived_before) static_cast<void>(driver.on_snapshot(request.id, old_reference, at));
+
+  const FeedView view = driver.view(10, at);
+  CHECK(view.book.update_id == 411);
+  CHECK(view.trustworthy);
+  CHECK(view.reconciles_compared == 0);
+  CHECK(view.desync_total == 1);  // the gap
+}
+
+TEST_CASE("driver: a reference the stream never reaches ends trust and the connection",
+          "[feed_driver][feedspec]") {
+  // Depth updates have stopped and trades go on, so the stall check sees a live stream. The
+  // reference shows that the exchange's book has moved and the local one has not.
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const SnapshotRequest request = synced.reference_request();
+  DepthSnapshot reference = synced.matching_reference();
+  reference.last_update_id += 50;
+  // The answer is slow. The stream still gets a whole interval to catch up, from here.
+  const Timestamp arrived = synced.reconcile_due() + std::chrono::seconds(9);
+  static_cast<void>(driver.on_snapshot(request.id, reference, arrived));
+
+  const Timestamp just_before = arrived + std::chrono::milliseconds(9'999);
+  driver.on_trade(a_trade(1), just_before);
+  DriverActions actions = driver.on_tick(just_before);
+  CHECK(actions.reconnect_reason.empty());
+  CHECK(actions.snapshot_requests.empty());
+  CHECK(driver.view(10, just_before).trustworthy);
+
+  const Timestamp due = arrived + std::chrono::seconds(10);
+  actions = driver.on_tick(due);
+  CHECK(actions.reconnect_reason == "depth updates stopped");
+  CHECK(actions.snapshot_requests.empty());
+  const FeedView view = driver.view(10, due);
+  CHECK(view.state == SyncState::OutOfSync);
+  CHECK_FALSE(view.trustworthy);
+  REQUIRE(view.last_desync.has_value());
+  CHECK(view.last_desync->cause == DesyncCause::StalledStream);
+  CHECK(view.reconciles_misaligned == 1);
+
+  // One incident: one reconnect and one desync.
+  CHECK(driver.on_tick(due + std::chrono::seconds(1)).reconnect_reason.empty());
+  static_cast<void>(driver.on_disconnected(due + std::chrono::seconds(1), "depth updates stopped"));
+  CHECK(driver.view(10, due).desync_total == 1);
+}
+
+TEST_CASE("driver: checks that keep missing the book end trust and the connection",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  Timestamp now = synced.synced_at;
+  std::uint64_t id = 113;
+  // Asks for the next check when it is due and answers it with a snapshot of the book as of
+  // `update_id`.
+  const auto check_at = [&](std::uint64_t update_id) {
+    now = now + std::chrono::seconds(10);
+    driver.on_trade(a_trade(1), now);
+    const SnapshotRequest request = only_request(driver.on_tick(now));
+    DepthSnapshot reference = synced.matching_reference();
+    reference.last_update_id = update_id;
+    static_cast<void>(driver.on_snapshot(request.id, reference, now));
+  };
+
+  check_at(50);  // behind every state kept: misaligned
+  check_at(50);
+  CHECK(driver.on_tick(now).reconnect_reason.empty());
+  CHECK(driver.view(10, now).trustworthy);
+
+  SECTION("the third in a row is one too many") {
+    check_at(50);
+    CHECK(driver.on_tick(now).reconnect_reason == "checks not aligned with the book");
+    const FeedView view = driver.view(10, now);
+    CHECK(view.state == SyncState::OutOfSync);
+    REQUIRE(view.last_desync.has_value());
+    CHECK(view.last_desync->cause == DesyncCause::ChecksMisaligned);
+    CHECK(view.notice == "checks not aligned with the book");
+    CHECK(view.desync_total == 1);
+    CHECK(driver.on_tick(now).reconnect_reason.empty());
+  }
+  SECTION("a comparison starts the count again") {
+    check_at(113);
+    REQUIRE(driver.view(10, now).reconciles_compared == 1);
+    check_at(50);
+    check_at(50);
+    CHECK(driver.on_tick(now).reconnect_reason.empty());
+    CHECK(driver.view(10, now).trustworthy);
+  }
+  SECTION("so does a new sync") {
+    id = 500;  // a gap
+    const SnapshotRequest resync = only_request(driver.on_diff(diff_to(id, {}, {}), now));
+    static_cast<void>(driver.on_snapshot(
+        resync.id, {id, {level("100.00", "1.0")}, {level("101.00", "1.0")}}, now));
+    REQUIRE(driver.view(10, now).trustworthy);
+    check_at(50);
+    check_at(50);
+    CHECK(driver.on_tick(now).reconnect_reason.empty());
+    CHECK(driver.view(10, now).trustworthy);
+  }
+}
+
+TEST_CASE("driver: a failed reconcile request is no longer reported once a check has passed",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const SnapshotRequest failed = synced.reference_request();
+  static_cast<void>(driver.on_snapshot_failed(failed.id, "timed out", false,
+                                              std::chrono::seconds(0), synced.reconcile_due()));
+  CHECK(driver.view(10, synced.reconcile_due()).notice == "reconcile request failed: timed out");
+
+  const Timestamp next = synced.reconcile_due() + std::chrono::seconds(10);
+  const SnapshotRequest request = only_request(driver.on_tick(next));
+  static_cast<void>(driver.on_snapshot(request.id, synced.matching_reference(), next));
+
+  REQUIRE(driver.view(10, next).match.has_value());
+  CHECK(driver.view(10, next).notice.empty());
 }
 
 // ---------------------------------------------------------------------------------------

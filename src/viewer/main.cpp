@@ -3,9 +3,8 @@
 //   viewer --config <file>                  live mode: follow a real exchange's public feed
 //   viewer --demo <fixture.jsonl>           DEMO mode: replay a recording
 //
-// Live mode needs BookSync and the verifier, which the project owner writes in Phase V
-// (docs/PLAN.md). Until then live mode explains what is missing and exits, and DEMO mode is
-// how the UI is run.
+// Live mode runs on BookSync and the verifier. If a rewrite leaves part of them
+// unimplemented, live mode says which and exits. DEMO mode does not use them.
 
 #include "common/clock.hpp"
 #include "common/config.hpp"

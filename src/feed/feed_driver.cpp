@@ -53,11 +53,21 @@ void FeedDriver::forget_old_book() {
   waiting_reference_.reset();
 }
 
-// Throws the book away and begins the documented procedure again from step 2.
-void FeedDriver::start_over(Timestamp at) {
+// Stops trusting the book because of the stream it is built from. The caller asks for a new
+// connection, and the resync starts when that is up and any wait is over. References held or on
+// their way are dropped: a comparison of a book already given up on would only confuse the
+// screen.
+void FeedDriver::distrust_stream(DesyncCause cause, Timestamp at) {
+  lose_trust(SyncEvent::VerificationFailed, cause, at);
+  forget_old_book();
+  resync_later(at);
+}
+
+// Throws the book away and begins the documented procedure again from step 2. When the next
+// snapshot may be asked for is the caller's to say.
+void FeedDriver::start_over() {
   book_.reset();
   forget_old_book();
-  next_sync_request_at_ = at;
   machine_.on(SyncEvent::ResyncStarted);
 }
 
@@ -84,10 +94,9 @@ void FeedDriver::maybe_request_sync(Timestamp at, DriverActions& actions) {
 
 void FeedDriver::inherit(const Pacing& previous) noexcept {
   block_rest_until(previous.rest_blocked_until);
-  if (next_sync_request_at_ < previous.next_sync_request_at) {
-    next_sync_request_at_ = previous.next_sync_request_at;
-  }
+  hold_sync_until(previous.next_sync_request_at);
   retry_delay_ = std::max(retry_delay_, previous.retry_delay);
+  resync_delay_ = std::max(resync_delay_, previous.resync_delay);
   if (previous.last_requested_resync_at &&
       (!last_requested_resync_at_ ||
        *last_requested_resync_at_ < *previous.last_requested_resync_at)) {
@@ -99,14 +108,28 @@ void FeedDriver::block_rest_until(Timestamp until) noexcept {
   if (rest_blocked_until_ < until) rest_blocked_until_ = until;
 }
 
+// Asks for no sync snapshot before `until`. Never shortens a wait already in progress.
+void FeedDriver::hold_sync_until(Timestamp until) {
+  if (next_sync_request_at_ < until) next_sync_request_at_ = until;
+}
+
 // Schedules the next sync snapshot request after one that did not produce a book. The wait
 // doubles each time this happens in a row.
 void FeedDriver::retry_sync_later(Timestamp at) {
-  next_sync_request_at_ = at + retry_delay_;
+  hold_sync_until(at + retry_delay_);
   retry_delay_ = std::min(retry_delay_ * 2, kSnapshotRetryMax);
 }
 
-void FeedDriver::check_invariants(Timestamp at) {
+// Schedules the sync snapshot request after a book has turned out wrong or unproven. The wait
+// is 0, 1, 2, 4, ... seconds, counted from the last check that passed.
+void FeedDriver::resync_later(Timestamp at) {
+  hold_sync_until(at + resync_delay_);
+  resync_delay_ = std::clamp(resync_delay_ * 2, kResyncDelay, kResyncMax);
+}
+
+// Checks the book as it is now. If it breaks an invariant, it is given up on and the answer is
+// true; the caller schedules the next snapshot.
+bool FeedDriver::breaks_invariant(Timestamp at) {
   BookFacts facts;
   if (const auto bid = book_.best_bid()) facts.best_bid = bid->price;
   if (const auto ask = book_.best_ask()) facts.best_ask = ask->price;
@@ -114,9 +137,10 @@ void FeedDriver::check_invariants(Timestamp at) {
   facts.ask_levels = book_.level_count(BookSide::Ask);
 
   const auto violation = check_book(facts, invariant_limits_);
-  if (!violation) return;
+  if (!violation) return false;
   lose_trust(SyncEvent::VerificationFailed, cause_of(*violation), at);
-  start_over(at);
+  start_over();
+  return true;
 }
 
 void FeedDriver::count_misaligned(std::uint64_t reference_update_id, Timestamp at) {
@@ -125,6 +149,7 @@ void FeedDriver::count_misaligned(std::uint64_t reference_update_id, Timestamp a
   report.local_update_id = book_.update_id();
   report.reference_update_id = reference_update_id;
   history_.record_reconcile(report, at);
+  ++misaligned_in_a_row_;  // on_tick() acts on it
 }
 
 void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at) {
@@ -139,7 +164,10 @@ void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at
 
   // Not a state the book has been in lately. It may be one the book has yet to reach.
   if (align(book_.update_id(), reference.last_update_id) == AlignmentDecision::Wait) {
-    if (!waiting_reference_) waiting_reference_ = reference;
+    if (!waiting_reference_) {
+      waiting_reference_ = reference;
+      next_reconcile_at_ = at + config_.reconcile.interval;
+    }
     return;
   }
   waiting_reference_.reset();
@@ -154,12 +182,16 @@ void FeedDriver::compare(PastBooks::iterator state, const DepthSnapshot& referen
   history_.record_reconcile(report, at);
   if (report.status != ReconcileStatus::Compared) return;
   match_is_current_ = true;
+  misaligned_in_a_row_ = 0;
 
   if (!report.passed) {
     lose_trust(SyncEvent::VerificationFailed, DesyncCause::ReconcileFailed, at);
-    start_over(at);
+    start_over();
+    resync_later(at);
     return;
   }
+  resync_delay_ = Duration::zero();
+  notice_.clear();  // an earlier check that failed to get an answer is history now
   // The retention rule: a level the exchange no longer reports is dropped here.
   for (const GhostLevel& ghost : report.ghosts)
     prune_ghost(state, ghost);
@@ -190,8 +222,9 @@ DriverActions FeedDriver::on_connected(Timestamp at) {
   last_message_at_ = at;
   stall_reported_ = false;
   notice_.clear();
-  // A book lost to a dropped connection can be rebuilt now that there is a stream again.
-  if (machine_.state() == SyncState::OutOfSync) start_over(at);
+  // A book lost to a dropped connection can be rebuilt now that there is a stream again. A
+  // wait in progress goes on: a new connection does not make the next snapshot any cheaper.
+  if (machine_.state() == SyncState::OutOfSync) start_over();
   return {};
 }
 
@@ -219,7 +252,7 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
     case DiffOutcome::Applied:
       remember_book();
       record_state(diff);
-      check_invariants(received_at);
+      if (breaks_invariant(received_at)) resync_later(received_at);
       if (waiting_reference_ && book_.synced()) {
         const DepthSnapshot reference = *waiting_reference_;
         consider_reference(reference, received_at);
@@ -230,7 +263,7 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
       // event of the resync, so the book must not be reset here.
       lose_trust(SyncEvent::GapDetected, DesyncCause::Gap, received_at);
       forget_old_book();
-      next_sync_request_at_ = received_at;
+      resync_later(received_at);
       machine_.on(SyncEvent::ResyncStarted);
       break;
   }
@@ -259,16 +292,16 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
         machine_.on(SyncEvent::BookSynced);
         notice_.clear();
         match_is_current_ = false;  // a new book: the last comparison was of the old one
+        misaligned_in_a_row_ = 0;
         next_reconcile_at_ = at + config_.reconcile.interval;
         remember_book();
         record_state(DepthDiff{});
-        check_invariants(at);
-        if (book_.synced()) {
-          retry_delay_ = kSnapshotRetryDelay;
-        } else {
-          // The new book broke an invariant and is already gone. The next snapshot may well be
-          // no better, so this counts as a snapshot that could not be used.
+        if (breaks_invariant(at)) {
+          // The new book is already gone. The next snapshot may well be no better, so this
+          // counts as a snapshot that could not be used.
           retry_sync_later(at);
+        } else {
+          retry_delay_ = kSnapshotRetryDelay;
         }
         break;
       case SnapshotOutcome::TooOld:
@@ -310,10 +343,22 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
     // A silent stream cannot be told apart from a dead one, so the connection is replaced.
     // The disconnect that follows is what moves an untrusted state on; the event below is
     // only for a book that was trusted until now.
-    if (machine_.trustworthy()) {
-      lose_trust(SyncEvent::VerificationFailed, DesyncCause::StalledStream, now);
-    }
+    if (machine_.trustworthy()) distrust_stream(DesyncCause::StalledStream, now);
     actions.reconnect_reason = "stream stalled";
+    return actions;
+  }
+
+  if (machine_.trustworthy() && waiting_reference_ && now >= next_reconcile_at_) {
+    // The exchange had these updates a whole interval ago and the stream has still not
+    // delivered them. Trades may keep the stall check quiet; the depth updates have stopped.
+    count_misaligned(waiting_reference_->last_update_id, now);
+    distrust_stream(DesyncCause::StalledStream, now);
+    actions.reconnect_reason = "depth updates stopped";
+    return actions;
+  }
+  if (machine_.trustworthy() && misaligned_in_a_row_ >= kMaxMisalignedInARow) {
+    distrust_stream(DesyncCause::ChecksMisaligned, now);
+    actions.reconnect_reason = "checks not aligned with the book";
     return actions;
   }
 
@@ -321,11 +366,6 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
 
   if (machine_.trustworthy() && !reference_request_ && now >= next_reconcile_at_ &&
       now >= rest_blocked_until_) {
-    if (waiting_reference_) {
-      // The previous reference never lined up with the book. Give up on it.
-      count_misaligned(waiting_reference_->last_update_id, now);
-      waiting_reference_.reset();
-    }
     next_reconcile_at_ = now + config_.reconcile.interval;
     reference_request_ = next_request_id_++;
     actions.snapshot_requests.push_back(SnapshotRequest{
@@ -341,7 +381,8 @@ DriverActions FeedDriver::request_resync(Timestamp now) {
   }
   last_requested_resync_at_ = now;
   const bool was_trusted = machine_.trustworthy();
-  start_over(now);
+  start_over();
+  next_sync_request_at_ = now;  // the user does not wait; the delays keep their lengths
   if (was_trusted) history_.record_desync(DesyncCause::Requested, now);
   notice_ = std::string(to_string(DesyncCause::Requested));
   maybe_request_sync(now, actions);

@@ -487,10 +487,9 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
    every 221 ms at the median) all eleven reference snapshots arrived with a `lastUpdateId`
    equal to the final update ID of the last diff already received. A busy market may look
    nothing like that.
-   A limit of the interface as it stands: `align()` is given the two update IDs and nothing
-   else, and the driver always compares the reference with the book as it is now. The
-   option of keeping recent book states does not fit through that. Choosing it means
-   changing the driver and the interface, not only writing `align()`.
+   `align()` is given the two update IDs and nothing else, so it cannot reach past book
+   states itself. Keeping them is the driver's part, which looks among them before it asks
+   `align()`.
 
    **Answered (2026-12-29): keep recent book states.** `FeedDriver` remembers the last few
    dozen states and compares a reference with the one at exactly its update ID. `align()`
@@ -530,10 +529,13 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
    quiet symbol the setting should be raised. Counting pings has the opposite fault: it
    never fires while the connection is up. `is_stalled()` only compares two times; what
    counts as a message is decided in `FeedDriver` and is a few lines to change.
-   One case the current choice does not catch: depth diffs stop while trades keep arriving.
-   Every trade changes the book, so that should not happen on a healthy stream, and counting
-   diffs alone would catch it. It was left as the brief words it ("no messages"); the
-   status line would show it only as checks that never align.
+   One case the stall check does not catch: depth diffs stop while trades keep arriving.
+   **Answered (2026-12-29): the reference snapshots catch it.** What counts as a message is
+   unchanged. But a reference that is still ahead of the book one check interval after it
+   arrived shows that the exchange had updates the stream never delivered. The driver then
+   stops trusting the book, records a stalled stream, and replaces the connection. It does the
+   same, with a cause of its own, after three checks in a row that could not be lined up with
+   the book.
 6. **How deep the reference snapshot goes.** The ghost rule can only judge prices the
    reference covers. `reconcile.snapshot_limit` is 1000 (request weight 50); 5000 would
    cover far more of the book at weight 250 per check. Whether the exchange ever leaves a

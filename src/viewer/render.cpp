@@ -103,6 +103,9 @@ Element match_rate(const feed::FeedView& view, const UiState& ui) {
   // stopped, is history, and is shown as such.
   if (!match.of_current_book) return text(numbers + ", before resync)") | dim;
   if (view.stopped) return text(numbers + ", at the end)") | dim;
+  // The check passed and then something else ended the trust in that book. A failed check is
+  // different: it is the reason, and stays marked as one below.
+  if (match.passed && !is_live(view)) return text(numbers + ", before desync)") | dim;
   Element element = text(numbers + ")");
   return match.passed ? element : element | color(Color::Red) | bold;
 }

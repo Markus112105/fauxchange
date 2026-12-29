@@ -32,7 +32,7 @@
   // binance.us a depth request with a limit of 501 to 1000 has weight 50, out of 6000 per
   // minute, so the default below uses 300 per minute.
   "reconcile": {
-    "interval_seconds": 10,
+    "interval_seconds": 10,     // at least 5, so that checks cannot use up the request weight
     "snapshot_limit": 1000,
     "compare_levels": 20,       // top levels compared on each side; must be < snapshot_limit
     "min_match_percent": 100    // below this on either side, the book is declared out of sync
