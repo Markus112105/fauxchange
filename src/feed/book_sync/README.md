@@ -1,8 +1,8 @@
 # src/feed/book_sync
 
-**Owner-written.** `book_sync.cpp` holds placeholders that throw `NotImplemented`. The
-project owner implements them in Phase V (see `CLAUDE.md` and `docs/PLAN.md`). Coding agents
-do not fill them in.
+**Written by a coding agent** at the project owner's request on 2026-12-29. `CLAUDE.md`
+reserves this directory for the owner, who may rewrite it. Coding agents do not change it
+unless the owner asks for exactly that.
 
 `BookSync` keeps a local copy of one symbol's order book in step with the exchange, from a
 REST depth snapshot plus the WebSocket depth diff stream. It follows the exchange's
@@ -18,11 +18,11 @@ connections) feeds it diffs and snapshots on one thread.
 `tests/unit/feed/test_book_sync.cpp`, replaying the files in `tests/fixtures`.
 
 ```sh
-ctest --test-dir build -L feedspec          # all of it, fails until implemented
+ctest --test-dir build -L feedspec          # with the verifier and the driver
 ./build/bin/unit_tests "[book_sync]"        # this directory only
 ```
 
-A suggested order, each step making a few more tests pass:
+For a rewrite, a suggested order, each step making a few more tests pass:
 
 1. The accessors on an empty book, then buffering (`on_diff` before any snapshot,
    `wants_snapshot`).
@@ -37,16 +37,21 @@ A suggested order, each step making a few more tests pass:
 7. The recorded session, which replays 349 real diffs and compares the book against eleven
    snapshots the exchange served along the way.
 
-## Left open on purpose
+## Left open by the tests
 
-Two details the documented procedure is not consistent about, described in
-`docs/DESIGN.md` under "Open questions for the feed":
+Details the tests do not pin down, described in `docs/DESIGN.md` under "Open questions for
+the feed", and what this implementation does:
 
 - a diff whose final update ID equals the book's update ID. The test accepts either
-  `Applied` or `Stale`;
+  `Applied` or `Stale`. Here: `Stale`;
 - a snapshot whose `lastUpdateId` is exactly one less than the first buffered diff's first
   update ID. No test puts a book in this position, provided the diffs after a hole are kept
-  (see open question 8 in `docs/DESIGN.md`).
+  (see open question 8 in `docs/DESIGN.md`). Here: `TooOld`, as step 4 is written;
+- a hole among the buffered diffs while there is no book. Here: `on_diff` still answers
+  `Buffered`, and `on_snapshot` finds the hole;
+- a snapshot for a book that is already synced. Here: it replaces the book.
+
+The buffer of diffs waiting for a snapshot has no size limit.
 
 ## Decided for you, and yours to reverse
 
