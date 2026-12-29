@@ -308,7 +308,7 @@ std::shared_ptr<const FeedView> LiveFeed::view() const {
   return impl_->view();
 }
 
-std::string LiveFeed::missing_owner_code() {
+std::string LiveFeed::missing_code() {
   // Calls the cheap functions of BookSync and the verifier. They are pure, so calling them
   // with empty arguments has no effect beyond finding out whether one is unimplemented.
   try {

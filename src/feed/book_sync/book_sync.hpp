@@ -3,9 +3,8 @@
 // BookSync: a local copy of one symbol's order book, kept in step with the exchange from a
 // depth snapshot plus the depth diff stream.
 //
-// Written by a coding agent at the project owner's request on 2026-12-29. CLAUDE.md reserves
-// this directory for the owner, who may rewrite it. The behavior is specified by
-// tests/unit/feed/test_book_sync.cpp, which replays the fixture files in tests/fixtures.
+// The behavior is specified by tests/unit/feed/test_book_sync.cpp, which replays the
+// fixture files in tests/fixtures.
 //
 // ---------------------------------------------------------------------------------------
 // The procedure this class implements

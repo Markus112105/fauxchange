@@ -50,8 +50,8 @@ Fixture parse_fixture(std::string_view text, std::string_view name) {
     if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
     if (line.empty() || line.front() == '#') continue;
 
-    // Everything before "data" is small and written by us; "data" is the raw payload. Parse
-    // the head on its own so the payload is never re-serialized.
+    // Everything before "data" is small and in this project's own format; "data" is the raw
+    // payload. Parse the head on its own so the payload is never re-serialized.
     const std::size_t data_at = line.find(kDataKey);
     const std::string head = data_at == std::string_view::npos
                                  ? std::string(line)

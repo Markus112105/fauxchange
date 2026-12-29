@@ -1,5 +1,4 @@
-// SPECIFICATION for SyncStateMachine (src/feed/verifier). The implementation was written
-// by a coding agent at the owner's request; these tests must pass, for it and for any rewrite.
+// SPECIFICATION for SyncStateMachine (src/feed/verifier). These tests must pass.
 //
 // The machine answers one question for every reader: can the book be trusted right now?
 

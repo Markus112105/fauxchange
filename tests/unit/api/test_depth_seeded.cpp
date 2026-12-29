@@ -4,11 +4,10 @@
 // Every test case in this file goes through the engine. The books are filled through
 // OrderBook::add() and read through OrderBook::depth(). Until 2026-12-28 neither existed and
 // each test case here failed on the engine's NotImplemented, thrown by OrderBook::add inside
-// make_books() (design 7.3). On that day both were written at the owner's request, add() for
-// resting limit orders only (see the status in src/engine/order_book.hpp), and since then
-// the test cases here pass. Do not make them pass by other means, and do not skip or weaken
-// them (CLAUDE.md). They still carry the tag [engine], so they run under `ctest -L engine`
-// and not with the tests that must pass.
+// make_books() (design 7.3). Both exist since that day, add() for resting limit orders
+// only (see the status in src/engine/order_book.hpp), and the test cases here pass. Do not
+// make them pass by other means, and do not skip or weaken them. They still carry the tag
+// [engine], so they run under `ctest -L engine` and not with the tests that must pass.
 //
 // Where the expected levels come from: seed_orders(), the procedure of design 6.4, which
 // test_seed_orders.cpp checks against every level the design writes out. Levels the design

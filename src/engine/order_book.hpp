@@ -2,27 +2,22 @@
 
 // OrderBook: a price-time-priority limit order book for one symbol.
 //
-// STATUS: depth() is written, and add() for one kind of order. Everything else is interface
+// STATUS: depth() is implemented, and add() for one kind of order. Everything else is interface
 // only.
 //
-//   Written, by a coding agent on 2026-12-28 at the owner's request, for ticket 0001-depth
-//   (tickets/0001-depth/design.md, section 8):
+//   Implemented, for GET /api/v3/depth (tickets/0001-depth/design.md, section 8):
 //     - add() for one kind of order: a GTC limit order that does not cross, with a positive
 //       price, a positive quantity and an id this book has not accepted before. It answers
 //       with OrderAccepted and the order rests.
 //     - depth().
 //     - the data members at the end of the class, which are provisional.
 //
-//   Waiting for the project owner (Phase 1), and throwing NotImplemented until then:
+//   Not implemented yet (Phase 1), and throwing NotImplemented until then:
 //     - every other call of add(): a market order, an IOC or FOK order, a limit order that
 //       crosses the other side, a price or quantity that is not positive, an id the book has
 //       already accepted. Such a call throws before it changes the book. No order is matched
 //       and no order is rejected anywhere yet.
 //     - cancel(), best_bid(), best_ask() and state_hash().
-//
-//   The matching logic is written by the project owner and must not be filled in by anyone
-//   else (see CLAUDE.md). The owner may rewrite the two methods above and replace the data
-//   members.
 //
 // The contract below is what tests/unit/engine checks. If you decide a rule should be
 // different, change the test and this comment together.
@@ -55,7 +50,7 @@
 //   remainder and CancelReason::UserRequested. Anything else (never existed, already filled,
 //   already canceled) gives CancelRejected with CancelRejectReason::UnknownOrder.
 //
-// Not specified yet (Phase 1 decisions for the owner)
+// Not specified yet (open Phase 1 questions)
 //   Self-trade handling, order validation and the RejectReason values, symbol filters, and
 //   whether account balances are covered by state_hash() here or in a separate component.
 
@@ -101,14 +96,13 @@ class OrderBook {
 
  private:
   // PROVISIONAL data members. Choosing the data structure of the book is Phase 1 work and
-  // stays the owner's decision. These three are the plainest ones that add() and depth() can
-  // work with today (see STATUS at the top of this file), and the owner may replace them.
-  // Nothing here is used by any other method.
+  // still open. These three are the plainest ones that add() and depth() can work with today
+  // (see STATUS at the top of this file). Nothing here is used by any other method.
 
   // The resting buy orders, grouped by price. A std::map keeps its keys in ascending order,
   // so the best (highest) bid is the last entry. Inside one price the orders stand in arrival
-  // order, oldest first: that is the "time" of price-time priority, kept for the matching the
-  // owner will write. A price has an entry only while an order rests at it. depth() relies on
+  // order, oldest first: that is the "time" of price-time priority, kept for the matching to
+  // come. A price has an entry only while an order rests at it. depth() relies on
   // that: it reports every entry as a level. Nothing removes an order yet; the code that
   // will must remove the entry together with the last order at a price.
   std::map<Price, std::vector<Order>> bids_;

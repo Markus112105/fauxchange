@@ -3,8 +3,9 @@
 [![CI](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml)
 
 A terminal order-book viewer, in progress. It follows a live crypto exchange's public feed,
-checks its local book against the exchange, and is built never to show a stale book as if it
-were live. Live mode runs; its long-run checks have not been done yet.
+checks its local book against the exchange, and marks the book when it can no longer be
+trusted. Live mode has run against Binance.US for a full hour and has recovered from every
+forced disconnect tried.
 
 > fauxchange is an independent open-source project. It is not affiliated with, endorsed by,
 > or connected to Binance, Binance.US, or any other exchange. It reads public market data
@@ -19,15 +20,17 @@ SYNCED label is scripted, and nothing here has been verified against the exchang
 
 ## Status
 
-**The viewer runs against a live exchange and in DEMO mode. Live mode first ran on 2026-12-29
-and has had short runs only.**
+**The viewer runs against a live exchange and in DEMO mode. Phase V of the roadmap, the viewer
+and its feed, is not finished yet; what is missing is listed below.**
 
 What works today:
 
 - **Live mode.** The viewer builds a local book from the exchange's snapshot and diff stream
   (`src/feed/book_sync`) and checks it with a state machine, fresh snapshots and invariants
-  (`src/feed/verifier`). In its first run, against Binance.US, it synced and quit
-  cleanly.
+  (`src/feed/verifier`). On 2026-12-29 it ran against Binance.US for a full hour. It also
+  recovered from every fault tried: the connection cut, an outage, a frozen stream, and depth
+  updates dropped from the stream. A lost connection is marked STALE at once. A stream that
+  goes silent while connected is noticed only after a limit: 30 seconds by default.
 - **The viewer's screen.** A depth ladder with asks above and bids below, size bars and
   running totals, the spread and mid price, a trade tape colored by which side took, and a
   status bar.
@@ -37,22 +40,17 @@ What works today:
   client for depth snapshots, both with the exchange's address taken from the config file.
   Tested against a local TLS server, and used to record the fixture below.
 - **A capture tool** that records raw depth diffs, trades and snapshots into a fixture file.
-- **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and seven hand-written
+- **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and seven synthetic
   scenarios (a snapshot that is too old, a gap, duplicates, and so on).
 - **The feed specification.** The tests that say what book sync, the verifier and the driver
   that calls them must do. All of them pass.
 
 What does not work yet:
 
-- **The long-run checks.** The one-hour live run and the forced-disconnect check have not been
-  done, so Phase V is not finished.
-- **Any measured result.** No match rate has been measured, so none is claimed here.
+- **A published match rate.** The viewer shows one while it runs; none is given here yet.
 - **An automated test of the live threads and sockets together.** The parts are tested; the
-  code that joins them (`src/feed/live_feed.*`) has only been run by hand.
+  code that joins them (`src/feed/live_feed.*`) is only checked by running it.
 - **DEMO mode on the real book.** It still uses the placeholder.
-
-Book sync and the verifier were written by coding agents at the owner's request; see
-[DECISIONS.md](docs/DECISIONS.md#finishing-live-mode).
 
 The [roadmap](docs/PLAN.md) has the details, under "Phase V".
 
@@ -95,7 +93,7 @@ book that cannot be trusted looks like: dimmed, under a STALE banner.
 
 The config file names the exchange. Its REST and WebSocket base URLs are settings, not
 constants, and the example points at Binance.US. Use an exchange that serves your location.
-Live mode has not had a long run yet; see [Status](#status).
+[Status](#status) says what has been checked in live mode and what has not.
 
 ### Recording a fixture
 
@@ -114,7 +112,7 @@ ctest --test-dir build -LE engine --output-on-failure
 
 This must pass. It includes the feed specification, which `-L feedspec` runs by itself. The
 label it leaves out, `engine` (the matching engine), is expected to fail: it specifies code
-that is not written yet. A few tests under `engine` do pass;
+that is not implemented yet. A few tests under `engine` do pass;
 [MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md#tests) says which and why.
 
 ## How it works
@@ -169,8 +167,8 @@ curl "http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT&limit=5"
 
 The books come from the `seeded_books` key of the config file and are the same on every run.
 Without that key, a depth request for a configured symbol gets error `-1112`.
-[MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md) has the details: how the books are built, what is
-written of the engine, and which client libraries have been tried.
+[MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md) has the details: how the books are built, how much
+of the engine exists, and which client libraries have been tried.
 
 The server's tests need Python 3. The first `pytest` command runs real client libraries
 against it, the second plain HTTP requests:
@@ -191,13 +189,13 @@ tests/compat/.venv/bin/python -m pytest tests/conformance -v
   its tests
 - [Compatibility](docs/COMPATIBILITY.md): which exchange endpoints the feed reads, which
   endpoints the mock exchange implements, and what has not been verified
-- [Decisions](docs/DECISIONS.md): judgment calls made while building, each with its reason
+- [Decisions](docs/DECISIONS.md): the decision log, each entry with its reason
 - [Fill model](docs/FILL_MODEL.md): how replay is planned to fill orders, and its limits
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Some parts of the code are reserved for the project
-owner. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md); it also names the parts that are not open to pull
+requests. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -1,6 +1,5 @@
-// SPECIFICATION for reconciliation (src/feed/verifier/reconcile.hpp). The implementation
-// was written by a coding agent at the owner's request; these tests must pass, for it and for
-// any rewrite.
+// SPECIFICATION for reconciliation (src/feed/verifier/reconcile.hpp). These tests must
+// pass.
 //
 // The books here are ladders that are easy to hold in your head:
 //

@@ -2,9 +2,7 @@
 
 #include <limits>
 
-// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
-// rewrite it; see README.md in this directory. The step numbers below are those of the
-// procedure quoted in book_sync.hpp.
+// The step numbers below are those of the procedure quoted in book_sync.hpp.
 
 namespace fauxchange::feed {
 

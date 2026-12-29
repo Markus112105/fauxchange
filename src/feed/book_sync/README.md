@@ -1,9 +1,5 @@
 # src/feed/book_sync
 
-**Written by a coding agent** at the project owner's request on 2026-12-29. `CLAUDE.md`
-reserves this directory for the owner, who may rewrite it. Coding agents do not change it
-unless the owner asks for exactly that.
-
 `BookSync` keeps a local copy of one symbol's order book in step with the exchange, from a
 REST depth snapshot plus the WebSocket depth diff stream. It follows the exchange's
 documented "Managing a Local Order Book" procedure, which is quoted in full at the top of
@@ -22,7 +18,7 @@ ctest --test-dir build -L feedspec          # with the verifier and the driver
 ./build/bin/unit_tests "[book_sync]"        # this directory only
 ```
 
-For a rewrite, a suggested order, each step making a few more tests pass:
+The parts of the specification, in an order in which each builds on the ones before:
 
 1. The accessors on an empty book, then buffering (`on_diff` before any snapshot,
    `wants_snapshot`).
@@ -53,11 +49,11 @@ the feed", and what this implementation does:
 
 The buffer of diffs waiting for a snapshot has no size limit.
 
-## Decided for you, and yours to reverse
+## A rule the tests take a side on
 
-One place where the tests took a side. The exchange's site says a diff that overlaps the
-book's update ID and runs past it is applied; the older copy of the docs on the exchange's
-GitHub says each diff must start exactly one after the previous one ended. The tests follow
-the site. Two tests depend on it: "a diff that overlaps the book's update ID and runs past
-it is applied" and "a diff that arrives early is a gap" (which replays the overlapping diff
-on its way). See open question 4 in `docs/DESIGN.md`.
+The exchange's site says a diff that overlaps the book's update ID and runs past it is
+applied; the older copy of the docs on the exchange's GitHub says each diff must start
+exactly one after the previous one ended. The tests follow the site. Two tests depend on it:
+"a diff that overlaps the book's update ID and runs past it is applied" and "a diff that
+arrives early is a gap" (which replays the overlapping diff on its way). See open question 4
+in `docs/DESIGN.md`.

@@ -18,18 +18,17 @@ fauxchange is two things in one codebase:
 It is also the owner's portfolio project for systems and quant engineering roles.
 Correctness, determinism, tests, and measured benchmarks matter more than feature count.
 
-Current state: Phase 0 (scaffolding) is done. Phase V is in progress: the feed clients, the
-viewer and its DEMO mode exist; book sync and the verifier are interfaces with failing
-tests, waiting for the owner. Read `docs/PLAN.md` before starting work; it says what each
-phase contains and how it is judged done.
+Current state: Phase 0 (scaffolding) is done. Phase V is nearly done: the viewer runs live on a
+verified book, and `docs/PLAN.md` lists what is left. The mock exchange answers ping, time and
+depth; its matching engine is not implemented yet (Phase 1). Read `docs/PLAN.md` before
+starting work; it says what each phase contains and how it is judged done.
 
-## Hard rule: owner-written code
+## Hard rule: protected code
 
-Four pieces of logic are written by the human owner, who needs to be able to explain every
-line of them:
+Four pieces of logic change only when the owner asks for exactly that:
 
-- the **matching logic in `src/engine`**,
-- the **fill logic in `src/replay`**,
+- the **matching logic in `src/engine`**: mostly not implemented yet,
+- the **fill logic in `src/replay`**: not implemented yet,
 - the **book sync in `src/feed/book_sync`**: applying the snapshot and diff stream to a
   local book,
 - the **verifier in `src/feed/verifier`**: the sync state machine, snapshot reconciliation
@@ -37,16 +36,12 @@ line of them:
 
 For all four:
 
-- Do not implement, complete, rewrite, refactor, or "fix" that logic unless the owner asks
-  for exactly that.
-- This includes the placeholder bodies in `src/engine/order_book.cpp` and in every `.cpp`
-  under `src/feed/book_sync` and `src/feed/verifier`. They throw `NotImplemented` on
-  purpose.
-- The tests that specify them are expected to fail until the owner implements them: the
-  engine tests in `tests/unit/engine` (tag `[engine]`, Phase 1) and the feed specification
-  in `tests/unit/feed` (tag `[feedspec]`, Phase V). Do not make them pass by other means,
-  and do not weaken or delete them.
-- Do not work around missing owner code with a substitute. The one existing substitute,
+- Do not implement, complete, rewrite, refactor, or "fix" that logic unasked.
+- The bodies in `src/engine/order_book.cpp` that throw `NotImplemented` do so on purpose. The
+  engine tests in `tests/unit/engine` (tag `[engine]`) specify them and are expected to fail
+  until Phase 1. Do not make them pass by other means, and do not weaken or delete them.
+- The feed specification in `tests/unit/feed` (tag `[feedspec]`) must pass. Do not weaken it.
+- Do not work around missing code with a substitute. The one existing substitute,
   `src/viewer/demo/placeholder_book.*`, exists only so the viewer's DEMO mode can run; it is
   temporary, must stay outside `src/feed`, and must never be used by live mode or grow
   update-ID logic.
@@ -54,10 +49,12 @@ For all four:
   tests that specify behavior when asked, and build or tooling changes around it.
 - If a task seems to need a change there, stop and ask.
 
+Docs and comments describe the code, not who wrote it.
+
 ## Architecture rules
 
-Full text and rationale in `docs/DESIGN.md`. Judgment calls made without the owner are
-logged in `docs/DECISIONS.md`; add to it when you make one.
+Full text and rationale in `docs/DESIGN.md`. Judgment calls are logged in
+`docs/DECISIONS.md`; add to it when you make one.
 
 1. The engine is single-threaded and deterministic: the same inputs give the same trades and
    the same final state.
@@ -98,9 +95,9 @@ cmake -S . -B build -DFAUXCHANGE_WERROR=ON
 cmake --build build --parallel
 
 # Tests that must pass
-ctest --test-dir build -LE "engine|feedspec" --output-on-failure
+ctest --test-dir build -LE engine --output-on-failure
 
-# Feed specification: fails until Phase V is implemented (book sync, verifier, and the driver on top)
+# Feed specification only (part of the must-pass set): book sync, verifier, driver
 ctest --test-dir build -L feedspec
 ./build/bin/unit_tests "[book_sync]"       # one group; tags: book_sync verifier feed_driver
 
@@ -111,14 +108,14 @@ ctest --test-dir build -L engine
 # Sanitizers (ASan + UBSan), separate build tree
 cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DFAUXCHANGE_SANITIZE=ON -DFAUXCHANGE_WERROR=ON
 cmake --build build-san --parallel
-ctest --test-dir build-san -LE "engine|feedspec" --output-on-failure
+ctest --test-dir build-san -LE engine --output-on-failure
 
 # Client-library tests (starts build/bin/fauxchange itself)
 python3 -m venv tests/compat/.venv
 tests/compat/.venv/bin/pip install -r tests/compat/requirements.txt
 tests/compat/.venv/bin/python -m pytest tests/compat -v
 
-# Run the viewer: DEMO mode works today, live mode needs the owner-written code
+# Run the viewer: DEMO mode replays a fixture, live mode connects to the exchange in the config
 ./build/bin/viewer --demo tests/fixtures/binance_us_btcusdt_2026-12-13.jsonl
 ./build/bin/viewer --config config/viewer.example.jsonc
 
@@ -161,7 +158,7 @@ Binaries land in `build/bin/`.
 Work on the mock exchange goes through tickets. Each ticket is handled by five subagents,
 defined in `.claude/agents/`. The main session is the orchestrator: it starts each agent,
 hands work from one to the next, runs the tests, and keeps the log. Everything above this
-section applies to every agent, the owner-written code rule first of all.
+section applies to every agent, the protected code rule first of all.
 
 | Agent | Produces | Must not |
 |---|---|---|

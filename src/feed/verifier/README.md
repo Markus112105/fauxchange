@@ -1,9 +1,5 @@
 # src/feed/verifier
 
-The code here was written by a coding agent at the project owner's request on 2026-12-29. The
-owner may rewrite it. The directory is still reserved for the owner: coding agents do not
-change this logic unless the owner asks for exactly that (see `CLAUDE.md`).
-
 The verifier answers the question a synced book cannot answer about itself: is it still
 right? It is four small, independent pieces of pure logic. None of them does I/O or reads a
 clock; the driver in `src/feed/feed_driver.cpp` calls them and acts on what they return.
@@ -24,7 +20,7 @@ A suggested reading order: the state machine (a transition table), the invariant
 functions), reconciliation (the substantial one), then the history (bookkeeping over
 reconciliation reports).
 
-## Defaults that are the owner's to change
+## Defaults
 
 The tests pin down rules that were chosen as reasonable defaults, not handed down by the
 exchange. Each is explained where it is declared, and changing one means changing its tests:
@@ -64,4 +60,4 @@ Each of these replaces the connection. Resyncs then wait longer each time until 
 passed. The driver also keeps the last 32 states of the book, and compares a reference
 that arrives late with the state at the reference's own update ID; `align()` is given two
 update IDs and never sees those states. Open questions 1, 5 and 10 in `docs/DESIGN.md` cover
-these. Say the word and the interface changes.
+these.

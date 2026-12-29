@@ -1,6 +1,5 @@
-// SPECIFICATION for VerifierHistory (src/feed/verifier/history.hpp). The implementation
-// was written by a coding agent at the owner's request; these tests must pass, for it and for
-// any rewrite.
+// SPECIFICATION for VerifierHistory (src/feed/verifier/history.hpp). These tests must
+// pass.
 //
 // The history is what the viewer's status bar is drawn from: the latest match rate, when the
 // book was last reconciled, and what has gone wrong recently.

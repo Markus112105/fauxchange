@@ -282,7 +282,7 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
   }
 }
 
-TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "[pacing]") {
+TEST_CASE("driver pacing: handing it on needs neither book sync nor the verifier", "[pacing]") {
   // pacing(), inherit() and block_rest_until() touch only the driver's own bookkeeping, so
   // this test is not tagged [feedspec].
   FeedDriver first(test_config(), "TESTUSDT");

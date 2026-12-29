@@ -12,10 +12,10 @@
 // For every other kind of order add() still throws the engine's NotImplemented; no seed
 // order is of such a kind.
 //
-// Architecture rule 4 (one sequenced event log): no log exists yet. By the owner's decision
-// for ticket 0001-depth the rule binds once it does; until then the seed orders are applied
-// directly, in a fixed order, before the server listens. When the log is built, seeding has
-// to be routed through it. See docs/DESIGN.md, "How each rule is enforced today".
+// Architecture rule 4 (one sequenced event log): no log exists yet. The rule binds once
+// it does (tickets/0001-depth/design.md, section 9, OQ-1); until then the seed orders are
+// applied directly, in a fixed order, before the server listens. When the log is built,
+// seeding has to be routed through it. See docs/DESIGN.md, "How each rule is enforced today".
 
 #include "common/config.hpp"
 #include "engine/events.hpp"
@@ -33,9 +33,9 @@ namespace fauxchange::api {
 
 struct Books {
   Books() = default;
-  // An OrderBook is constructed in place and never copied or moved: its data members are the
-  // owner's to choose. Moving a Books hands over the map's nodes and leaves each book where
-  // it is; copying one is not possible.
+  // An OrderBook is constructed in place and never copied or moved: its data members are
+  // provisional. Moving a Books hands over the map's nodes and leaves each book where it is;
+  // copying one is not possible.
   Books(const Books&) = delete;
   Books& operator=(const Books&) = delete;
   Books(Books&&) = default;

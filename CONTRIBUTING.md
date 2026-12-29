@@ -4,21 +4,22 @@ Bug reports, questions and small fixes are welcome. For anything larger, open an
 before writing code: the project follows a [roadmap](docs/PLAN.md), and features that are
 not on it are usually declined.
 
-## Code that is not open to contributions
+## Parts with extra rules
 
-These parts are reserved for the project owner. Please do not send pull requests that
-implement or rewrite them:
+**Not open to pull requests.** These two parts are not implemented yet:
 
-- the matching logic in `src/engine`
-- the fill logic in `src/replay`
+- the matching logic in `src/engine`. Most of its placeholder bodies throw `NotImplemented`
+  on purpose, and most tests labeled `engine` are expected to fail until it is implemented.
+- the fill logic in `src/replay`, which is not started.
+
+**Open an issue before changing behavior.** This applies to:
+
 - the book sync in `src/feed/book_sync`
 - the verifier in `src/feed/verifier`
 
-The book sync and the verifier are written, by coding agents at the owner's request, and stay
-reserved. The tests labeled `feedspec` specify them and must pass. Most of the engine is not
-written: its placeholder bodies throw `NotImplemented` on purpose, and most tests labeled
-`engine` are expected to fail until it is. The fill logic is not started. Reports of mistakes
-in any of this code, its tests or its interfaces are welcome as issues.
+Both are implemented. The tests labeled `feedspec` specify them and must pass.
+
+Reports of mistakes in any of this code, its tests or its interfaces are welcome as issues.
 
 ## Before opening a pull request
 

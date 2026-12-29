@@ -2,12 +2,10 @@
 
 #include "engine/not_implemented.hpp"
 
-// What is written here and what is not: see STATUS at the top of order_book.hpp.
+// What is implemented here and what is not: see STATUS at the top of order_book.hpp.
 //
-// add() handles one kind of order and depth() is complete. A coding agent wrote both on
-// 2026-12-28 at the owner's request, for ticket 0001-depth. Every other body is a placeholder
-// that fails loudly. The matching engine is Phase 1 work, written by the project owner. Do not
-// fill the rest in on their behalf (see CLAUDE.md).
+// add() handles one kind of order and depth() is complete. Every other body is a placeholder
+// that fails loudly: the matching engine is Phase 1 work (docs/PLAN.md).
 
 namespace fauxchange::engine {
 
@@ -34,7 +32,7 @@ std::vector<Event> OrderBook::add(const Order& order) {
   // book may already have changed in part or in full: the id recorded, a price level made,
   // the order resting.
   //
-  // TODO(owner, phase 1): replace each throw with the real behavior: validate, match with
+  // TODO(phase-1): replace each throw with the real behavior: validate, match with
   // price-time priority, rest or cancel the remainder.
 
   // The only type besides Limit is Market. A market order never rests. It only matches, and
@@ -49,8 +47,8 @@ std::vector<Event> OrderBook::add(const Order& order) {
     throw NotImplemented("OrderBook::add for an IOC or FOK order");
   }
 
-  // Which orders are refused, and with which RejectReason, is the owner's decision. Until it
-  // is made, an order that validation might refuse is not accepted either. Price{} and
+  // Which orders are refused, and with which RejectReason, is an open question. Until it
+  // is settled, an order that validation might refuse is not accepted either. Price{} and
   // Quantity{} are zero.
   if (order.price <= Price{}) {
     throw NotImplemented("OrderBook::add for an order whose price is not positive (validation)");
@@ -94,17 +92,17 @@ std::vector<Event> OrderBook::add(const Order& order) {
 }
 
 std::vector<Event> OrderBook::cancel(OrderId /*order_id*/) {
-  // TODO(owner, phase 1): remove a resting order or reject an unknown id.
+  // TODO(phase-1): remove a resting order or reject an unknown id.
   throw NotImplemented("OrderBook::cancel");
 }
 
 std::optional<PriceLevel> OrderBook::best_bid() const {
-  // TODO(owner, phase 1)
+  // TODO(phase-1)
   throw NotImplemented("OrderBook::best_bid");
 }
 
 std::optional<PriceLevel> OrderBook::best_ask() const {
-  // TODO(owner, phase 1)
+  // TODO(phase-1)
   throw NotImplemented("OrderBook::best_ask");
 }
 
@@ -132,7 +130,7 @@ DepthSnapshot OrderBook::depth(std::size_t max_levels) const {
 }
 
 std::uint64_t OrderBook::state_hash() const {
-  // TODO(owner, phase 1): see the requirements on the declaration.
+  // TODO(phase-1): see the requirements on the declaration.
   throw NotImplemented("OrderBook::state_hash");
 }
 

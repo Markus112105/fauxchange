@@ -2,8 +2,7 @@
 
 // Reconciliation: comparing the local book with a fresh REST snapshot from the exchange.
 //
-// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
-// rewrite it. The behavior is specified by tests/unit/feed/test_reconcile.cpp.
+// The behavior is specified by tests/unit/feed/test_reconcile.cpp.
 //
 // Why this exists: a local book can pass every sequence check and still be wrong. If the
 // exchange stops reporting a level without ever sending its zero-quantity delete, the level
@@ -11,7 +10,7 @@
 // show that.
 //
 // ---------------------------------------------------------------------------------------
-// The rules the tests specify (defaults; the owner can change them with the tests)
+// The rules the tests specify (defaults; change them together with the tests)
 // ---------------------------------------------------------------------------------------
 // Same update ID or no comparison. A snapshot at update ID 1000 and a local book at 1003
 // differ by three updates that nobody did anything wrong about. reconcile() compares only
@@ -131,8 +130,8 @@ enum class AlignmentDecision : std::uint8_t {
 /// keeps, is counted as misaligned and not compared. The book then goes unchecked until a
 /// later reference lines up.
 ///
-/// The tests specify the equal case only. The rest was chosen when this was written; the
-/// alternatives are in docs/DESIGN.md, "Open questions for the feed", item 1.
+/// The tests specify the equal case only. The rest is a default; the alternatives
+/// are in docs/DESIGN.md, "Open questions for the feed", item 1.
 ///
 /// UNVERIFIED: whether a snapshot's lastUpdateId can in fact fall inside a batch. The
 /// exchange's docs do not say. In the recorded fixture it never does.

@@ -1,8 +1,8 @@
 # Replay fill model
 
-**Status: planned.** Nothing described here is built. The fill model is Phase 4 work and is
-written by the project owner; this file records the intended model and the questions that
-have to be answered before it can be implemented. See [PLAN.md](PLAN.md), Phase 4.
+**Status: planned.** Nothing described here is built. The fill model is Phase 4 work; this
+file records the intended model and the questions that have to be answered before it can be
+implemented. See [PLAN.md](PLAN.md), Phase 4.
 
 ## The problem
 

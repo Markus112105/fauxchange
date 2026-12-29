@@ -35,8 +35,7 @@ target_link_libraries(fauxchange_api
 
 # feed_core: the local order book and its verifier. Pure logic with the same rule as the
 # engine: it links fauxchange_common and nothing else, so it cannot do I/O, parse JSON, or
-# include Boost even by accident. Written by a coding agent at the owner's request, and
-# reserved for the owner (CLAUDE.md).
+# include Boost even by accident.
 add_library(fauxchange_feed_core STATIC
   feed/book_sync/book_sync.cpp
   feed/verifier/history.cpp

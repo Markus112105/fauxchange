@@ -24,8 +24,8 @@ Read `CLAUDE.md`, `README.md`, the part of `docs/PLAN.md` the goal falls under, 
 "Unverified" list). Look at the code and tests far enough to know what exists today, so the
 ticket neither asks for something that is already there nor assumes something that is not.
 
-Pay attention to the owner-written code rule in `CLAUDE.md`. If the goal cannot be met
-without code that only the owner may write, or without a stand-in for it, that is an open
+Pay attention to the protected code rule in `CLAUDE.md`. If the goal cannot be met
+without changing protected code, or without a stand-in for it, that is an open
 question for the owner. Do not scope around it quietly and do not choose for them.
 
 ## The ticket

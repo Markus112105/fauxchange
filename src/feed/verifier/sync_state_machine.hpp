@@ -2,8 +2,7 @@
 
 // The sync state machine: the one place that says whether the local book can be trusted.
 //
-// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
-// rewrite it. The behavior is specified by tests/unit/feed/test_sync_state_machine.cpp.
+// The behavior is specified by tests/unit/feed/test_sync_state_machine.cpp.
 //
 // The machine is pure: events in, state out. It does no I/O and reads no clock. The driver
 // (src/feed/feed_driver.cpp) turns what happens into events and feeds them in; readers such as

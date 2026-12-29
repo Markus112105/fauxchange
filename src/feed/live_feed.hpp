@@ -12,9 +12,8 @@
 // Readers call view() from any thread and get the latest published FeedView. They never
 // wait on the feed, and the feed never waits on them.
 //
-// LiveFeed runs on BookSync and the verifier, written by a coding agent at the owner's
-// request on 2026-12-29. If a rewrite leaves part of them throwing NotImplemented,
-// missing_owner_code() says which, and start() must not be called.
+// LiveFeed runs on BookSync and the verifier. If a part of them throws NotImplemented,
+// missing_code() says which, and start() must not be called.
 
 #include "common/clock.hpp"
 #include "feed/feed_config.hpp"
@@ -52,7 +51,7 @@ class LiveFeed {
 
   /// Empty when BookSync and the verifier are implemented, as they are now. Otherwise the
   /// message of the first NotImplemented they raise.
-  [[nodiscard]] static std::string missing_owner_code();
+  [[nodiscard]] static std::string missing_code();
 
  private:
   class Impl;

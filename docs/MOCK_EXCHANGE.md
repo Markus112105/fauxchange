@@ -35,20 +35,20 @@ on every run, and the `lastUpdateId` to report. Nothing changes the books afterw
 
 Without the key the server still starts; it holds no order book.
 
-## What is written of the engine
+## What exists of the engine
 
 The books are filled through `OrderBook::add()` and read through `OrderBook::depth()`, two
 methods of the matching engine. Both exist for exactly this. `add()` takes a limit order
 that rests without trading, which is what every seed order is, and stops with a `TODO`
 message on every other kind of order. Nothing matches orders yet.
 
-The rest of the engine is the project owner's to write.
-[src/engine/README.md](../src/engine/README.md) says what is written and by whom.
+The rest of the engine is not implemented yet.
+[src/engine/README.md](../src/engine/README.md) says what is there.
 
 ## Tests
 
 **C++ tests.** The CTest label `engine` holds the specification of the matching engine. Most
-of its tests describe code that is not written yet and fail with a `TODO` message that says
+of its tests describe code that does not exist yet and fail with a `TODO` message that says
 so. The exceptions:
 
 - The label also holds the unit tests of `GET /api/v3/depth` that need a seeded order book. Those

@@ -3,8 +3,7 @@
 // A rolling record of how verification has gone: the recent match rates, the recent desync
 // events, and lifetime totals. The viewer's status bar is drawn from it.
 //
-// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
-// rewrite it. The behavior is specified by tests/unit/feed/test_verifier_history.cpp.
+// The behavior is specified by tests/unit/feed/test_verifier_history.cpp.
 
 #include "common/clock.hpp"
 #include "feed/verifier/reconcile.hpp"

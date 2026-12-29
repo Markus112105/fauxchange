@@ -29,18 +29,19 @@ where the diff alone does not show enough.
    cases, the order of checks, and the edge cases. Nothing was built that the spec does not
    ask for.
 3. **Test results.** The output shows the runs the workflow requires, and they passed. The
-   `[engine]` and `[feedspec]` tests still fail as before. A result that is claimed but not
-   in the output counts as not shown. Tests the ticket lists as waiting for owner-written
-   code are the one exception: each must fail on the owner's `NotImplemented` and for no
-   other reason, and the criteria they cover are unproven, not met.
+   `[feedspec]` tests pass, and the `[engine]` tests give the same results as before. A
+   result that is claimed but not in the output counts as not shown. Tests the ticket lists
+   as waiting for protected code are the one exception: each must fail on
+   `NotImplemented` and for no other reason, and the criteria they cover are unproven, not met.
 4. **Tests were not bent.** No test was deleted, skipped, marked as an expected failure, or
    had an assertion loosened. No expected value was copied from the implementation's
    output.
 5. **Ownership.** The ticket and spec are unchanged since approval. The developer's commits
    do not touch QA's tests, and QA's commits do not touch `src` or `tests/unit`.
-6. **Repository rules** (`CLAUDE.md`). Above all, the owner-written code: nothing under
+6. **Repository rules** (`CLAUDE.md`). Above all, the protected code: nothing under
    `src/engine` matching logic, `src/replay` fill logic, `src/feed/book_sync` or
-   `src/feed/verifier` was implemented, and no stand-in for it was written. Then the
+   `src/feed/verifier` was changed unless the ticket records that the owner
+   asked for it, and no stand-in for it was written. Then the
    architecture rules: I/O at the edges, fixed-point prices and quantities, no hard-coded
    host, no test that reaches a real exchange, nothing about getting around a regional
    block. Every exchange fact is sourced in the spec or marked `UNVERIFIED` and listed in
@@ -63,7 +64,7 @@ Notes (not blocking)
 - <file>:<line>: <remark>
 
 Unproven criteria
-- <AC-n>: <why it could not be shown, for example: waits for owner-written code>
+- <AC-n>: <why it could not be shown, for example: waits for protected code>
 
 Checked
 - <what you verified, and how>

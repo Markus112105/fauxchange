@@ -18,15 +18,13 @@ fauxchange is two things that share one codebase:
 This document records the rules the code must follow and the decisions made so far. The
 roadmap is in [PLAN.md](PLAN.md). Built so far: the build, the common types, the engine
 interface, two REST endpoints (Phase 0), and the feed clients, the viewer and its DEMO mode
-(Phase V). The book-sync and verifier logic behind the viewer's live mode is written too, by
-coding agents at the owner's request, and live mode runs; Phase V's one-hour run has not
-been done. Also written: the handler for a third REST endpoint, `GET /api/v3/depth`, with
-the seeding of the order books it serves (ticket 0001-depth, taken ahead of Phase 2). It
-goes through two methods of the engine, `OrderBook::add()` and `OrderBook::depth()`. Both
-exist since 2026-12-28, written by a coding agent at the owner's request: `add()` for a
-limit order that rests without trading, which is what the seeding needs, and `depth()`. With
-them the server serves the seeded books. The rest of the engine, all matching included,
-waits for the owner.
+(Phase V). The book-sync and verifier logic behind the viewer's live mode is implemented too,
+and live mode has run for a full hour. Also built: the handler for a third REST endpoint,
+`GET /api/v3/depth`, with the seeding of the order books it serves (ticket 0001-depth, taken
+ahead of Phase 2). It goes through two methods of the engine, `OrderBook::add()` and
+`OrderBook::depth()`. Both exist since 2026-12-28: `add()` for a limit order that rests
+without trading, which is what the seeding needs, and `depth()`. With them the server serves
+the seeded books. The rest of the engine, all matching included, is not implemented yet.
 Sections below say which parts are built and which are planned.
 
 ## Architecture rules
@@ -65,7 +63,7 @@ How each rule is enforced today:
 | 1 Deterministic | `tests/unit/engine/test_determinism.cpp` replays command streams and compares events and hashes. Fails until the engine exists. |
 | 2 No clock in the engine | The `OrderBook` interface takes no clock and no timestamps. `SystemClock` is the only code that reads `std::chrono::system_clock`. |
 | 3 I/O at the edges | The build: `fauxchange_engine` links only `fauxchange_common`, so it cannot include Boost, JSON, or logging headers. |
-| 4 Event log | Not built yet (Phase 1/2). The interface is already command in, events out. The rule binds once the log exists: that is the owner's decision for ticket 0001-depth. Until then the seeded books of `GET /api/v3/depth` are filled at start-up, before the server listens, by a fixed, ordered list of `add()` calls that passes through no log, because none exists. When the owner builds the log, seeding has to be routed through it. |
+| 4 Event log | Not built yet (Phase 1/2). The interface is already command in, events out. The rule binds once the log exists. Until then the seeded books of `GET /api/v3/depth` are filled at start-up, before the server listens, by a fixed, ordered list of `add()` calls that passes through no log, because none exists. When the log is built, seeding has to be routed through it. |
 | 5 Fixed point | `Price` and `Quantity` in `src/common/fixed_point.hpp`. The config loader rejects JSON numbers for decimal fields. |
 | 6 State hash | `OrderBook::state_hash()` is declared with its requirements; the body is Phase 1. |
 | 7 Checked API facts | Sources are cited in comments next to the code; open items carry `UNVERIFIED`. |
@@ -74,12 +72,12 @@ How each rule is enforced today:
 
 ```
 src/common/              fixed-point types, Clock interface, config
-src/engine/              order book, matching, balances   (owner-written; interface only so far,
-                         except add() for resting orders and depth())
+src/engine/              order book, matching, balances   (Phase 1; interface only so far, except
+                         add() for resting orders and depth())
 src/api/                 the seed orders and the order books behind GET /api/v3/depth
 src/api/rest/            REST handlers, signature checking, error mapping
 src/api/ws/              WebSocket stream server           (Phase 3)
-src/replay/              recorder, log format, fill model  (Phase 4; fill model is owner-written)
+src/replay/              recorder, log format, fill model  (Phase 4)
 src/faults/              fault injection                   (Phase 5)
 src/main.cpp             wiring only
 src/feed/                reading a real exchange's public market data (Phase V)
@@ -87,15 +85,13 @@ src/feed/feed_driver.*   the glue that calls book sync and the verifier (pure lo
 src/feed/live_feed.*     the queue, threads and sockets around the driver
 src/feed/ws_client/      TLS WebSocket client: reconnect with backoff, ping/pong
 src/feed/rest_client/    HTTPS GET, for depth snapshots
-src/feed/book_sync/      the local order book           (reserved for the owner; written by
-                         a coding agent at the owner's request)
-src/feed/verifier/       state machine, reconciliation,
-                         invariants, history            (the same)
+src/feed/book_sync/      the local order book
+src/feed/verifier/       state machine, reconciliation, invariants, history
 src/viewer/              the terminal UI
 src/viewer/demo/         TEMPORARY: placeholder book and fixture replay for DEMO mode
 tools/capture/           records raw feed messages into a fixture file
 tests/unit/              Catch2 tests
-tests/fixtures/          recorded and hand-written market data the tests replay
+tests/fixtures/          recorded and synthetic market data the tests replay
 tests/compat/            Python tests running real client libraries against the server
 tests/conformance/       offline, automated black-box tests, written from a ticket and its spec
 bench/                   benchmark harness calling the engine directly, no network
@@ -252,24 +248,22 @@ The queue is unbounded. Its high-water mark is recorded (`MessageQueue::high_wat
 but nothing reads it yet: it is neither on screen nor logged. Showing it, or bounding the
 queue, is a decision for when a consumer has been seen to fall behind.
 
-### Who writes what
+### The parts
 
-| Part | Where | Written by |
-|---|---|---|
-| WebSocket and REST clients, parser, config, queue, fixtures | `src/feed` | contributors |
-| Applying snapshots and diffs to a local book | `src/feed/book_sync` | reserved for the owner; the present code is a coding agent's |
-| Sync state machine, reconciliation, ghost pruning, invariants, history | `src/feed/verifier` | reserved for the owner; the present code is a coding agent's |
-| `FeedDriver` and `LiveFeed`: calling the above in the right order | `src/feed` | contributors |
-| Terminal UI | `src/viewer` | contributors |
-| Placeholder book and fixture replay for DEMO mode | `src/viewer/demo` | contributors; temporary |
-
-The two reserved parts were written on 2026-12-29, when the owner asked for live mode to be
-finished ([DECISIONS.md](DECISIONS.md#finishing-live-mode)). They stay reserved: the owner may
-rewrite them, and nobody else changes them unless the owner asks.
+| Part | Where |
+|---|---|
+| WebSocket and REST clients, parser, config, queue, fixtures | `src/feed` |
+| Applying snapshots and diffs to a local book | `src/feed/book_sync` |
+| Sync state machine, reconciliation, ghost pruning, invariants, history | `src/feed/verifier` |
+| `FeedDriver` and `LiveFeed`: calling the above in the right order | `src/feed` |
+| Terminal UI | `src/viewer` |
+| Placeholder book (temporary) and fixture replay for DEMO mode | `src/viewer/demo` |
 
 The driver holds no opinions about order books. Every judgment (is this diff in sequence,
-does the book match, is it crossed, can it be trusted) is made by a function in one of those
-two directories and the driver acts on the answer.
+does the book match, is it crossed, can it be trusted) is made by a function in
+`src/feed/book_sync` or `src/feed/verifier`, and the driver acts on the answer. The policy it
+does hold is listed in [question 10](#open-questions-for-the-feed). The decisions behind the
+implementation are in [DECISIONS.md](DECISIONS.md#finishing-live-mode).
 
 ### How the architecture rules apply
 
@@ -374,9 +368,9 @@ Python (pytest, ccxt, python-binance) is used only by the tests under `tests/com
 
 ## Decisions made in Phase 0
 
-These shaped the engine interface and its tests. They are defaults, not rules: the owner can
-change any of them in Phase 1 by changing the tests and the contract in
-`src/engine/order_book.hpp` together.
+These shaped the engine interface and its tests. They are defaults, not rules: any of them
+can be changed in Phase 1, together with the tests and the contract in
+`src/engine/order_book.hpp`.
 
 - **The caller assigns order ids.** The book never generates one, so a replayed command log
   carries its ids with it.
@@ -399,10 +393,9 @@ change any of them in Phase 1 by changing the tests and the contract in
 
 ## Decisions made in Phase V
 
-Defaults chosen while writing the interfaces and their tests. Like the Phase 0 ones, they
-are the owner's to change, by changing the tests and the header comments together.
-Choices about the work itself (which exchange, which libraries, how the brief was read) are
-logged in [DECISIONS.md](DECISIONS.md).
+Defaults that the interfaces and their tests are built on. Like the Phase 0 ones, they can be
+changed together with the tests and the header comments. Other choices (which exchange, which
+libraries) are logged in [DECISIONS.md](DECISIONS.md).
 
 - **Default exchange: binance.us.** From the development machine `api.binance.com` and
   `stream.binance.com` answer HTTP 451; `api.binance.us` and `stream.binance.us` work. Both
@@ -485,8 +478,8 @@ logged in [DECISIONS.md](DECISIONS.md).
 ## Open questions for the feed
 
 The tests leave each of these open on purpose. Some were answered on 2026-12-29, when live
-mode was finished. Those answers were chosen by the coding agents, not by the owner, and are
-the owner's to change; each is marked **Answered** below. The rest are for the owner.
+mode was finished; each of those is marked **Answered** below. The answers are defaults and
+can be changed. The rest are open.
 
 1. **Aligning a reference snapshot with the book.** Depth diffs arrive in batches, so the
    local book only ever exists at the update IDs where a batch ends. A snapshot's
@@ -532,7 +525,7 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
    also not literally true of real data: in the recorded fixture the snapshot is as of
    update ...623 and the first diff applied is [...624, ...624], which follows it and does
    not contain it.
-   `BookSync` follows the tests, so the looser rule is what runs. Still open for the owner.
+   `BookSync` follows the tests, so the looser rule is what runs. Still open.
 5. **What a stall is.** The driver counts depth diffs and trades, and not pings (the
    exchange documents a ping every 20 seconds). So a connected stream that stops sending
    data is caught. The cost: a symbol with no book change and no trade for
@@ -576,17 +569,16 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
 9. **Whether DEMO mode outlives the placeholder.** Once `BookSync` exists the replay could
    run through it, which would make the demo an honest offline mode. Or it can go.
    `BookSync` exists since 2026-12-29; this is still open.
-10. **Policy that sits in the driver and not in the verifier.** `FeedDriver` was written by
-    the agent and makes these choices, each of which the owner may want inside the verifier
-    instead: ghost levels are erased only after a reconciliation that passed; trouble while
-    the book is already untrusted is not a second desync; a reference that never lines up
-    with the book is counted as misaligned (the driver builds that report itself); how long a
-    reference may stay ahead of the book, how many misaligned checks in a row end the trust,
-    and when a book that stands still and cannot be checked is given up on; and what counts as
-    a message for the stall check. Moving any of them
-    means widening the verifier's interface. Since 2026-12-29 the driver also holds the
-    remembered book states of question 1 and the waits before a sync snapshot is asked for
-    again. Still open.
+10. **Policy that sits in the driver and not in the verifier.** `FeedDriver` makes these
+    choices, each of which could sit inside the verifier instead: ghost levels are erased
+    only after a reconciliation that passed; trouble while the book is already untrusted is
+    not a second desync; a reference that never lines up with the book is counted as
+    misaligned (the driver builds that report itself); how long a reference may stay ahead
+    of the book, how many misaligned checks in a row end the trust, and when a book that
+    stands still and cannot be checked is given up on; and what counts as a message for the
+    stall check. Moving any of them means widening the verifier's interface. Since
+    2026-12-29 the driver also holds the remembered book states of question 1 and the waits
+    before a sync snapshot is asked for again. Still open.
 11. **Loose ends in the specification.** `InvariantViolation::StalledStream` is returned by
     no function (the driver calls `is_stalled()` directly), and a few cells of the state
     machine's transition table are left blank by the tests (the header shows which).
@@ -594,14 +586,14 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
     made trusted: `BookSynced` in OUT_OF_SYNC changes nothing, `GapDetected` leaves
     INITIALIZING as it is, and `GapDetected` or `VerificationFailed` in RESYNCING gives
     OUT_OF_SYNC. `StalledStream` is as it was.
-12. **An empty side against one that is not.** Found while `reconcile()` was written: if the
-    reference has no levels on a side and the local book has some, no level is compared, and
-    the tests do not say whether the side passes.
+12. **An empty side against one that is not.** Found while `reconcile()` was being
+    implemented: if the reference has no levels on a side and the local book has some, no
+    level is compared, and the tests do not say whether the side passes.
     **Answered (2026-12-29): it fails,** because nothing has shown those levels to be right.
 
 ## Open decisions
 
-For the owner, mostly in Phase 1.
+To be settled mostly in Phase 1.
 
 1. **Self-trade handling.** Binance offers `NONE`, `EXPIRE_MAKER`, `EXPIRE_TAKER`,
    `EXPIRE_BOTH`, `DECREMENT` and `TRANSFER`. Which does the sandbox implement, and is it

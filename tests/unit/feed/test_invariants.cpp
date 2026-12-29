@@ -1,6 +1,5 @@
-// SPECIFICATION for the invariant checks (src/feed/verifier/invariants.hpp). The
-// implementation was written by a coding agent at the owner's request; these tests must pass,
-// for it and for any rewrite.
+// SPECIFICATION for the invariant checks (src/feed/verifier/invariants.hpp). These tests
+// must pass.
 
 #include "common/clock.hpp"
 #include "feed/support/fixture_replay.hpp"

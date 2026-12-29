@@ -22,7 +22,7 @@ API changes, re-check and update the date.
 | Status | Meaning |
 |---|---|
 | working | Implemented and covered by a test with a real client library |
-| waiting | Implemented, but it needs owner-written code that does not exist yet, so the behavior cannot be observed |
+| waiting | Implemented, but it needs engine code that does not exist yet, so the behavior cannot be observed |
 | planned | On the roadmap, not implemented |
 
 Anything not listed is out of scope: margin, futures, `/sapi`, order lists (OCO/OTO), SBE,
@@ -122,7 +122,7 @@ endpoint stays `UNVERIFIED`.
 | `GET /api/v3/ping` | none | 0 | working | Returns `{}` |
 | `GET /api/v3/time` | none | 0 | working | Returns `{"serverTime": <ms>}` |
 | `GET /api/v3/exchangeInfo` | none | 2 | planned | |
-| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28, written by a coding agent at the owner's request. The ccxt and python-binance tests of the endpoint pass against a seeded server: on 2026-12-28 on the development machine (macOS) and in CI on Ubuntu 26.04 and on macOS (run 52357856163), and CI runs them on every pull request and on every push to `main`. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
+| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28. The ccxt and python-binance tests of the endpoint pass against a seeded server: on 2026-12-28 on the development machine (macOS) and in CI on Ubuntu 26.04 and on macOS (run 52357856163), and CI runs them on every pull request and on every push to `main`. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
 | `GET /api/v3/trades` | none | 2 | planned | |
 | `GET /api/v3/ticker/bookTicker` | none | 2 | planned | |
 | `POST /api/v3/order` | TRADE | 2 | planned | LIMIT and MARKET; GTC, IOC, FOK |
@@ -386,8 +386,8 @@ when it is written.
 
 The Testnet (`testnet.binance.vision`) returns HTTP 451 from the development machine, so
 that comparison could not be run there today. How that check gets done from a location the
-Testnet does not serve is the owner's decision; this project does not document ways around
-a regional block.
+Testnet does not serve is an open question; this project does not document ways around a
+regional block.
 
 ## Deliberate differences
 
