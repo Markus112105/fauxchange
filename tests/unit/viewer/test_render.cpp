@@ -515,6 +515,29 @@ TEST_CASE("render: a match rate measured before a resync is shown as history", "
   CHECK_FALSE(frame.cell_at("match bid").bold);
 }
 
+TEST_CASE("render: a match rate from before a loss of trust is not shown as current",
+          "[viewer][render]") {
+  FeedView view = synced_view();
+  view.trustworthy = false;
+  view.state = GENERATE(SyncState::OutOfSync, SyncState::Resyncing);
+  CAPTURE(fauxchange::feed::to_string(view.state));
+
+  SECTION("a check that passed says nothing about the book any more") {
+    view.match = MatchRate{100, 100, 20, kNow + (-std::chrono::seconds(4)), true};
+    const Frame frame = draw(view, ui_state());
+    INFO(frame.all());
+    CHECK(frame.contains("match bid 100% ask 100% (top 20, before desync)"));
+    CHECK(frame.cell_at("match bid").dim);
+  }
+  SECTION("a check that failed is why the book is not trusted, and stays marked") {
+    view.match = MatchRate{85, 100, 20, kNow + (-std::chrono::seconds(4)), false};
+    const Frame frame = draw(view, ui_state());
+    INFO(frame.all());
+    CHECK(frame.contains("match bid 85% ask 100% (top 20)"));
+    CHECK(frame.cell_at("match bid").bold);
+  }
+}
+
 TEST_CASE("render: reconciles that could not be lined up with the book are counted",
           "[viewer][render]") {
   FeedView view = synced_view();
