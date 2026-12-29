@@ -11,10 +11,12 @@ Design rules are in [DESIGN.md](DESIGN.md). API coverage is in
 **Order of work.** The terminal order-book viewer and the verified feed under it come
 first (Phase V). The mock exchange phases (1 to 6) follow.
 
-**Who writes what.** Four pieces of logic are written by the project owner: the matching
+**Who writes what.** Four pieces of logic are reserved for the project owner: the matching
 logic in `src/engine` (Phase 1), the fill logic in `src/replay` (Phase 4), and, in Phase V,
-the book sync in `src/feed/book_sync` and the verifier in `src/feed/verifier`. Everything
-else is open to contributors and coding agents.
+the book sync in `src/feed/book_sync` and the verifier in `src/feed/verifier`. Coding agents
+write there only when the owner asks. The two Phase V pieces were written that way on
+2026-12-29, as was a small part of the engine the day before (see Phase 1). Everything else
+is open to contributors and coding agents.
 
 ## Non-goals
 
@@ -87,7 +89,8 @@ fail with clear TODO messages.
 A terminal order-book viewer that follows a real exchange's public feed, keeps a local book,
 verifies it against the exchange, and shows on screen whether the book can be trusted.
 
-Built and tested (none of it is owner-written):
+Built and tested (none of it is in the reserved directories, apart from the interfaces and
+the specification of book sync and the verifier):
 
 - [x] Reachability check from the development machine, and a default exchange chosen from
       it. See Findings.
@@ -105,6 +108,7 @@ Built and tested (none of it is owner-written):
       reference snapshots) and seven hand-written scenarios.
 - [x] `src/feed/book_sync` and `src/feed/verifier`: interfaces, placeholder bodies that
       throw `NotImplemented`, and their specification as tests that fail with a TODO message.
+      (The bodies have since been written; see below.)
 - [x] `src/viewer`: depth ladder (asks above, bids below, size bars, running totals), spread
       and mid price, trade tape colored by aggressor side, status bar (sync state, match
       rate, messages per second, last reconcile, reconnect count), keys `q`, `+`/`-`, `s`,
@@ -116,43 +120,42 @@ Built and tested (none of it is owner-written):
 Checked by running them, with no automated test: the viewer's frame loop and key handling
 (`run_app`), the DEMO replay thread, the command line of `viewer`, and `tools/capture`.
 
-Written, never run (it calls the owner-written code, so it cannot run until that exists):
+Written by coding agents on 2026-12-29, at the owner's request (the first two were the
+owner's to write; see [DECISIONS.md](DECISIONS.md#finishing-live-mode)):
 
-- [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 25
-      tests are in the failing set, and its logic has been checked by reading only. The one
-      exception is the hand-over of request pacing from one driver to the next: it calls no
-      owner-written function (building a driver runs the owner's placeholder constructors,
-      which are empty) and has a test that passes today (tag `[pacing]`).
-- [ ] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
-      the driver. It compiles; it has no automated test and has never executed.
-
-To do (owner implements):
-
-- [ ] `BookSync` (`tests/unit/feed/test_book_sync.cpp`).
-- [ ] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
+- [x] `BookSync` (`tests/unit/feed/test_book_sync.cpp`).
+- [x] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
       `match_percent`, `VerifierHistory`.
-- [ ] Decide the [open questions for the feed](DESIGN.md#open-questions-for-the-feed), the
-      alignment of reference snapshots first.
-
-To do (after that):
-
-- [ ] The driver tests pass (`./build/bin/unit_tests "[feed_driver]"`), then the viewer runs
-      in live mode. `LiveFeed` itself has no automated test: it is threads and sockets
-      around the driver, and is checked by running it.
-- [ ] Make the feed specification a required CI step: remove `continue-on-error` from the
+- [x] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. It was
+      written earlier and could not run until those two existed. Its 25 tests pass. It has
+      since gained a memory of recent book states, for the alignment of references.
+- [x] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
+      the driver. First run on 2026-12-29 against binance.us. `LiveFeed` still has no
+      automated test; it is checked by running it.
+- [x] Make the feed specification a required CI step: `continue-on-error` is gone from the
       "Feed specification" step in `.github/workflows/ci.yml`.
+
+To do:
+
+- [ ] Decide the [open questions for the feed](DESIGN.md#open-questions-for-the-feed). The
+      alignment of reference snapshots and several smaller ones were answered on 2026-12-29
+      by the coding agents, for the owner to confirm or change; the rest are open.
 - [ ] Retire the placeholder: run DEMO mode through `BookSync`, or remove DEMO mode. Either
       way `src/viewer/demo/placeholder_book.*` goes.
 - [ ] The one-hour live run and the forced-disconnect check below, with the measured match
       rate written into the README. No match-rate number appears anywhere until then.
 - [ ] CI has run and is green. It ran green on 2026-12-28 (Phase 0), with the feed
-      specification still allowed to fail.
+      specification still allowed to fail. It has not run yet with that step required.
 
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
 
-**Starting point.** Suggested order of implementation; each step turns a group of tests
-green without needing the next.
+Not finished as of 2026-12-29: neither the one-hour run nor the forced-disconnect check has
+been done, and no match rate has been measured.
+
+**Starting point.** The order suggested before the code was written. All six steps are done;
+the list is kept for a rewrite. Each step turns a group of tests green without needing the
+next.
 
 1. `BookSync`, with `./build/bin/unit_tests "[book_sync]"`. The order within it is in
    `src/feed/book_sync/README.md`: accessors and buffering, then `on_snapshot`, then stale
@@ -201,6 +204,23 @@ green without needing the next.
   or show the tests wrong.
 - OpenSSL is now a build dependency (3.0 or newer). FTXUI 7.0.3 is fetched and pinned like
   the other libraries.
+
+**Findings (2026-12-29, finishing live mode)**
+
+- With `BookSync` and the verifier written, the whole feed specification passes: 101 of 101
+  tests, the 25 driver tests included. That covers the recorded-session tests, whose
+  expectation had until then rested on throwaway code.
+- The viewer ran live for the first time, against binance.us. It synced within about two
+  seconds and quit cleanly.
+- Every reference snapshot arrived 1 to 3 diffs behind the book, unlike in the recorded
+  fixture. The first version of the driver compared a reference only with the book as it
+  stood, so it could not have compared any of them.
+- In a 50-second capture (383 diffs, 10 snapshots) all ten `lastUpdateId`s were exactly the
+  final update ID of a diff. So `FeedDriver` was changed to remember recent book states and
+  compare a reference with the state at its update ID. The driver was also changed to wait
+  before asking again when a fresh snapshot breaks an invariant.
+- These were short runs. They say nothing about an hour of operation or about recovery from
+  a lost connection to the real exchange.
 
 **Not in this phase.** Later items. None of them is built, stubbed, or scaffolded.
 

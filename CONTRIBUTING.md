@@ -6,7 +6,7 @@ not on it are usually declined.
 
 ## Code that is not open to contributions
 
-The project owner writes these parts personally. Please do not send pull requests that
+These parts are reserved for the project owner. Please do not send pull requests that
 implement or rewrite them:
 
 - the matching logic in `src/engine`
@@ -14,9 +14,11 @@ implement or rewrite them:
 - the book sync in `src/feed/book_sync`
 - the verifier in `src/feed/verifier`
 
-Their placeholder bodies throw `NotImplemented` on purpose, and the tests labeled `engine`
-and `feedspec` that specify them are expected to fail until they are written. Reports of
-mistakes in those tests or interfaces are welcome as issues.
+The book sync and the verifier are written, by coding agents at the owner's request, and stay
+reserved. The tests labeled `feedspec` specify them and must pass. Most of the engine is not
+written: its placeholder bodies throw `NotImplemented` on purpose, and most tests labeled
+`engine` are expected to fail until it is. The fill logic is not started. Reports of mistakes
+in any of this code, its tests or its interfaces are welcome as issues.
 
 ## Before opening a pull request
 
@@ -25,7 +27,7 @@ Build with warnings as errors and run the tests that must pass:
 ```sh
 cmake -S . -B build -DFAUXCHANGE_WERROR=ON
 cmake --build build --parallel
-ctest --test-dir build -LE "engine|feedspec" --output-on-failure
+ctest --test-dir build -LE engine --output-on-failure
 ```
 
 For a change to the mock exchange server, also run the Python tests described in the
