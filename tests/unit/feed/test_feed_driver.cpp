@@ -1442,6 +1442,126 @@ TEST_CASE("driver: checks that keep missing the book end trust and the connectio
   }
 }
 
+TEST_CASE("driver: a book that stands still and cannot be checked is not trusted for long",
+          "[feed_driver][feedspec]") {
+  // Trades go on throughout, so the plain stall check sees a live stream.
+  SyncedDriver synced;  // the last diff arrived at synced_at
+  FeedDriver& driver = synced.driver;
+  const Timestamp start = synced.synced_at;
+  std::uint64_t id = 113;
+
+  // Runs from `from` to `to` seconds after the sync, one trade and one tick a second. Every
+  // check is given to `answer`. Returns the second at which a reconnect was asked for, or -1.
+  const auto run = [&](int from, int to, bool diffs, const auto& answer) {
+    for (int second = from; second <= to; ++second) {
+      CAPTURE(second);
+      const Timestamp now = start + std::chrono::seconds(second);
+      driver.on_trade(a_trade(1), now);
+      if (diffs) static_cast<void>(driver.on_diff(diff_to(++id, {}, {}), now));
+      const DriverActions actions = driver.on_tick(now);
+      if (!actions.reconnect_reason.empty()) {
+        CHECK(actions.reconnect_reason == "no depth updates and no answer to checks");
+        CHECK(actions.snapshot_requests.empty());
+        return second;
+      }
+      for (const SnapshotRequest& request : actions.snapshot_requests)
+        answer(request, now);
+    }
+    return -1;
+  };
+  const auto time_out = [&](const SnapshotRequest& request, Timestamp now) {
+    static_cast<void>(
+        driver.on_snapshot_failed(request.id, "timed out", false, std::chrono::seconds(0), now));
+  };
+  const auto agree = [&](const SnapshotRequest& request, Timestamp now) {
+    static_cast<void>(driver.on_snapshot(request.id, synced.matching_reference(), now));
+  };
+  const auto check_distrusted = [&](int second) {
+    const FeedView view = driver.view(10, start + std::chrono::seconds(second));
+    CHECK(view.state == SyncState::OutOfSync);
+    CHECK_FALSE(view.trustworthy);
+    REQUIRE(view.last_desync.has_value());
+    CHECK(view.last_desync->cause == DesyncCause::StalledStream);
+    CHECK(view.desync_total == 1);
+  };
+
+  SECTION("no diffs and no answers: a stalled stream after stall_after") {
+    CHECK(run(1, 100, false, time_out) == 30);
+    check_distrusted(30);
+    // One incident is one reconnect, and nothing is asked of the REST API meanwhile.
+    CHECK(run(31, 100, false, time_out) == -1);
+    check_distrusted(100);
+  }
+  SECTION("no answers while diffs flow: only the REST API is down") {
+    CHECK(run(1, 300, true, time_out) == -1);
+    CHECK(driver.view(10, start + std::chrono::seconds(300)).trustworthy);
+    // The time without a diff is counted from the last one.
+    CHECK(run(301, 400, false, time_out) == 330);
+  }
+  SECTION("no diffs while checks are answered: a quiet symbol") {
+    CHECK(run(1, 300, false, agree) == -1);
+    CHECK(driver.view(10, start + std::chrono::seconds(300)).trustworthy);
+    CHECK(driver.view(10, start + std::chrono::seconds(300)).desync_total == 0);
+  }
+  SECTION("an answer makes up for an earlier failure") {
+    CHECK(run(1, 15, false, time_out) == -1);
+    CHECK(run(16, 300, false, agree) == -1);
+    CHECK(driver.view(10, start + std::chrono::seconds(300)).trustworthy);
+  }
+  SECTION("so does a new sync") {
+    CHECK(run(1, 25, false, time_out) == -1);
+    const Timestamp now = start + std::chrono::seconds(25);
+    const SnapshotRequest resync = only_request(driver.on_diff(diff_to(500, {}, {}), now));
+    static_cast<void>(driver.on_snapshot(
+        resync.id, {500, {level("100.00", "1.0")}, {level("101.00", "1.0")}}, now));
+    // Without an answer to its own checks the new book gets its own full stall_after.
+    CHECK(run(26, 34, false, time_out) == -1);
+    CHECK(driver.view(10, now).trustworthy);
+    CHECK(run(35, 100, false, time_out) == 55);
+  }
+  SECTION("no diffs and a check held back by a pause the exchange asked for") {
+    // No request has failed, but none may be sent, so the book is just as unproven.
+    CHECK(run(1, 5, false, agree) == -1);
+    driver.block_rest_until(start + std::chrono::seconds(120));
+    CHECK(run(6, 100, false, agree) == 30);
+    check_distrusted(30);
+  }
+  SECTION("a pause does not matter while diffs flow") {
+    driver.block_rest_until(start + std::chrono::seconds(120));
+    CHECK(run(1, 119, true, agree) == -1);
+    CHECK(driver.view(10, start + std::chrono::seconds(119)).trustworthy);
+  }
+}
+
+TEST_CASE("driver: a check that failed before a sync says nothing about the new book",
+          "[feed_driver][feedspec]") {
+  // Checks further apart than the stall limit: the new book stands still for that long before
+  // its own first check is due, and nothing about it has gone unanswered.
+  FeedConfig config = test_config();
+  config.reconcile.interval = std::chrono::seconds(60);
+  FeedDriver driver(config, "TESTUSDT");
+  static_cast<void>(driver.on_connected(kStart));
+  const auto sync = [&](std::uint64_t id, Timestamp at) {
+    const SnapshotRequest request = only_request(driver.on_diff(diff_to(id, {}, {}), at));
+    static_cast<void>(driver.on_snapshot(
+        request.id, {id, {level("100.00", "1.0")}, {level("101.00", "1.0")}}, at));
+    REQUIRE(driver.view(10, at).trustworthy);
+  };
+  sync(500, kStart);
+
+  const Timestamp due = after(std::chrono::seconds(60));
+  static_cast<void>(driver.on_diff(diff_to(501, {}, {}), due));
+  const SnapshotRequest check = only_request(driver.on_tick(due));
+  static_cast<void>(
+      driver.on_snapshot_failed(check.id, "timed out", false, std::chrono::seconds(0), due));
+  sync(600, due);
+
+  const Timestamp later = due + std::chrono::seconds(45);
+  driver.on_trade(a_trade(1), later);
+  CHECK(driver.on_tick(later).reconnect_reason.empty());
+  CHECK(driver.view(10, later).trustworthy);
+}
+
 TEST_CASE("driver: a failed reconcile request is no longer reported once a check has passed",
           "[feed_driver][feedspec]") {
   SyncedDriver synced;
