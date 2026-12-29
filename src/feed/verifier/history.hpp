@@ -23,6 +23,8 @@ enum class DesyncCause : std::uint8_t {
   Gap,
   ConnectionLost,
   ReconcileFailed,
+  /// Several checks in a row could not be lined up with the book, so nothing vouches for it.
+  ChecksMisaligned,
   CrossedBook,
   StalledStream,
   TooManyLevels,
@@ -38,6 +40,8 @@ enum class DesyncCause : std::uint8_t {
       return "connection lost";
     case DesyncCause::ReconcileFailed:
       return "reconcile mismatch";
+    case DesyncCause::ChecksMisaligned:
+      return "checks not aligned with the book";
     case DesyncCause::CrossedBook:
       return "crossed book";
     case DesyncCause::StalledStream:

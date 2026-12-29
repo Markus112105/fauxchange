@@ -53,6 +53,15 @@ void FeedDriver::forget_old_book() {
   waiting_reference_.reset();
 }
 
+// Stops trusting the book because of the stream it is built from. The caller asks for a new
+// connection, and the resync starts when that is up. References held or on
+// their way are dropped: a comparison of a book already given up on would only confuse the
+// screen.
+void FeedDriver::distrust_stream(DesyncCause cause, Timestamp at) {
+  lose_trust(SyncEvent::VerificationFailed, cause, at);
+  forget_old_book();
+}
+
 // Throws the book away and begins the documented procedure again from step 2.
 void FeedDriver::start_over(Timestamp at) {
   book_.reset();
@@ -125,6 +134,7 @@ void FeedDriver::count_misaligned(std::uint64_t reference_update_id, Timestamp a
   report.local_update_id = book_.update_id();
   report.reference_update_id = reference_update_id;
   history_.record_reconcile(report, at);
+  ++misaligned_in_a_row_;  // on_tick() acts on it
 }
 
 void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at) {
@@ -139,7 +149,10 @@ void FeedDriver::consider_reference(const DepthSnapshot& reference, Timestamp at
 
   // Not a state the book has been in lately. It may be one the book has yet to reach.
   if (align(book_.update_id(), reference.last_update_id) == AlignmentDecision::Wait) {
-    if (!waiting_reference_) waiting_reference_ = reference;
+    if (!waiting_reference_) {
+      waiting_reference_ = reference;
+      next_reconcile_at_ = at + config_.reconcile.interval;
+    }
     return;
   }
   waiting_reference_.reset();
@@ -154,12 +167,14 @@ void FeedDriver::compare(PastBooks::iterator state, const DepthSnapshot& referen
   history_.record_reconcile(report, at);
   if (report.status != ReconcileStatus::Compared) return;
   match_is_current_ = true;
+  misaligned_in_a_row_ = 0;
 
   if (!report.passed) {
     lose_trust(SyncEvent::VerificationFailed, DesyncCause::ReconcileFailed, at);
     start_over(at);
     return;
   }
+  notice_.clear();  // an earlier check that failed to get an answer is history now
   // The retention rule: a level the exchange no longer reports is dropped here.
   for (const GhostLevel& ghost : report.ghosts)
     prune_ghost(state, ghost);
@@ -259,6 +274,7 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
         machine_.on(SyncEvent::BookSynced);
         notice_.clear();
         match_is_current_ = false;  // a new book: the last comparison was of the old one
+        misaligned_in_a_row_ = 0;
         next_reconcile_at_ = at + config_.reconcile.interval;
         remember_book();
         record_state(DepthDiff{});
@@ -310,10 +326,22 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
     // A silent stream cannot be told apart from a dead one, so the connection is replaced.
     // The disconnect that follows is what moves an untrusted state on; the event below is
     // only for a book that was trusted until now.
-    if (machine_.trustworthy()) {
-      lose_trust(SyncEvent::VerificationFailed, DesyncCause::StalledStream, now);
-    }
+    if (machine_.trustworthy()) distrust_stream(DesyncCause::StalledStream, now);
     actions.reconnect_reason = "stream stalled";
+    return actions;
+  }
+
+  if (machine_.trustworthy() && waiting_reference_ && now >= next_reconcile_at_) {
+    // The exchange had these updates a whole interval ago and the stream has still not
+    // delivered them. Trades may keep the stall check quiet; the depth updates have stopped.
+    count_misaligned(waiting_reference_->last_update_id, now);
+    distrust_stream(DesyncCause::StalledStream, now);
+    actions.reconnect_reason = "depth updates stopped";
+    return actions;
+  }
+  if (machine_.trustworthy() && misaligned_in_a_row_ >= kMaxMisalignedInARow) {
+    distrust_stream(DesyncCause::ChecksMisaligned, now);
+    actions.reconnect_reason = "checks not aligned with the book";
     return actions;
   }
 
@@ -321,11 +349,6 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
 
   if (machine_.trustworthy() && !reference_request_ && now >= next_reconcile_at_ &&
       now >= rest_blocked_until_) {
-    if (waiting_reference_) {
-      // The previous reference never lined up with the book. Give up on it.
-      count_misaligned(waiting_reference_->last_update_id, now);
-      waiting_reference_.reset();
-    }
     next_reconcile_at_ = now + config_.reconcile.interval;
     reference_request_ = next_request_id_++;
     actions.snapshot_requests.push_back(SnapshotRequest{

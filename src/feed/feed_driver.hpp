@@ -87,6 +87,10 @@ class FeedDriver {
   /// 3 s, enough for an answer ten times slower. Each one is a copy of the whole book, at 16
   /// bytes a level, so the number is kept small.
   static constexpr std::size_t kRecentBooks = 32;
+  /// After this many checks in a row that could not be lined up with the book, the book is no
+  /// longer trusted. One or two can be bad luck with the timing; a book that is never compared
+  /// is unproven, however healthy its stream looks.
+  static constexpr int kMaxMisalignedInARow = 3;
 
   /// What a driver has learned about pacing its REST requests. It concerns the address the
   /// requests come from, not the symbol being followed, so when a driver is replaced (a
@@ -153,6 +157,7 @@ class FeedDriver {
   using PastBooks = std::deque<PastBook>;
 
   void lose_trust(SyncEvent event, DesyncCause cause, Timestamp at);
+  void distrust_stream(DesyncCause cause, Timestamp at);
   void start_over(Timestamp at);
   void forget_old_book();
   void remember_book();
@@ -194,8 +199,11 @@ class FeedDriver {
   Timestamp next_sync_request_at_;
   Timestamp next_reconcile_at_;
   Timestamp rest_blocked_until_;
-  /// A reference snapshot that align() said to hold on to.
+  /// A reference snapshot that align() said to hold on to. The next check is put off until one
+  /// interval after it arrived, so the stream always has that long to catch up with it.
   std::optional<DepthSnapshot> waiting_reference_;
+  /// Checks since the last comparison, or since the last sync, that could not be lined up.
+  int misaligned_in_a_row_ = 0;
 
   /// The last kRecentBooks states of the book, oldest first. While the book is synced the
   /// newest is the book as it is now; otherwise there are none.
