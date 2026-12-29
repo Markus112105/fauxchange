@@ -23,5 +23,10 @@ __pycache__/
 *.swp
 *~
 
+# Working records of a ticket; the ticket and its spec are committed
+/tickets/*/log.md
+/tickets/*/review-*.md
+/tickets/*/*results*.txt
+
 # Local agent settings
 .claude/settings.local.json

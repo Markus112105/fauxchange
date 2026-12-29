@@ -139,8 +139,8 @@ To do:
       the rest are open.
 - [ ] Retire the placeholder: run DEMO mode through `BookSync`, or remove DEMO mode. Either
       way `src/viewer/demo/placeholder_book.*` goes.
-- [ ] The measured match rate written into the README. No match-rate number appears anywhere
-      until then.
+- [x] The measured match rate, written into the README with what it covers: one symbol on one
+      exchange for one hour.
 - [ ] An automated test of `LiveFeed`.
 - [ ] CI has run and is green. It ran green on 2026-12-28 (Phase 0), with the feed
       specification still allowed to fail. It has not run yet with that step required.
@@ -148,8 +148,8 @@ To do:
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
 
-Not finished as of 2026-12-29: the one-hour run and the forced-disconnect check are done, and
-the match rate is not in the README yet.
+Met on 2026-12-29, with one limit: a stream that goes silent while still connected is noticed
+only after the stall limit (30 s by default). The open items above are what is left to improve.
 
 **Starting point.** The order suggested before the code existed. All six steps are done; the
 list is kept in case the code is rewritten. Each step turns a group of tests green without

@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 # Ticket 0001-depth. Read together with design.md in this directory: that file gives the
 # sources, the order of checks, the seeded data behind the examples, and the list of what is
-# UNVERIFIED. Where the two files disagree, that is a defect of the spec: stop and report it.
+# UNVERIFIED. Where the two files disagree, that is a defect of the spec.
 #
 # Every example below is the answer of a server started with "start-up input A" of
 # design.md section 6.2 (seed 42, last_update_id 730214, symbols BTCUSDT and ETHUSDT), except
@@ -24,10 +24,8 @@ info:
     What this endpoint serves: the books a server builds at start-up from the `seeded_books`
     key of its config file (design.md, section 6). Nothing changes a book afterwards.
 
-    State on the day this was written: the books are filled through `OrderBook::add()` and
-    read through `OrderBook::depth()`, which the project owner has not written yet. Until
-    both exist, a server whose config has `seeded_books` does not start, so no 200 response
-    of this file can be observed. The error responses that need no book can.
+    The books are filled through `OrderBook::add()` and read through `OrderBook::depth()`.
+    A server whose config has `seeded_books` listens only once its books are filled.
 
 servers:
   - url: http://127.0.0.1:8080

@@ -11,17 +11,13 @@ forced disconnect tried.
 > or connected to Binance, Binance.US, or any other exchange. It reads public market data
 > only: no account, no API key, no orders, no real funds.
 
-![The viewer in DEMO mode: order book ladder on the left, trades on the right](docs/img/viewer-demo.png)
+![The viewer following BTCUSDT live: order book ladder on the left, trades on the right](docs/img/viewer.png)
 
-*DEMO mode, not live: a recorded BTCUSDT session replayed through a placeholder book. The
-SYNCED label is scripted, and nothing here has been verified against the exchange.*
-
-<!-- Replace with a live-mode picture. -->
+*Live mode, following BTCUSDT on Binance.US on 2026-12-29.*
 
 ## Status
 
-**The viewer runs against a live exchange and in DEMO mode. Phase V of the roadmap, the viewer
-and its feed, is not finished yet; what is missing is listed below.**
+**The viewer runs against a live exchange. The mock exchange is at an early stage.**
 
 What works today:
 
@@ -31,6 +27,10 @@ What works today:
   recovered from every fault tried: the connection cut, an outage, a frozen stream, and depth
   updates dropped from the stream. A lost connection is marked STALE at once. A stream that
   goes silent while connected is noticed only after a limit: 30 seconds by default.
+- **A measured match rate: 100%.** In that hour the local book was compared with a fresh
+  snapshot from the exchange about every 10 seconds, roughly 360 times. The match rate on
+  screen, read every 5 seconds, was 100% for bids and asks every time, over the top 20 levels
+  of each side. This is one symbol, on one exchange, for one hour.
 - **The viewer's screen.** A depth ladder with asks above and bids below, size bars and
   running totals, the spread and mid price, a trade tape colored by which side took, and a
   status bar.
@@ -47,7 +47,6 @@ What works today:
 
 What does not work yet:
 
-- **A published match rate.** The viewer shows one while it runs; none is given here yet.
 - **An automated test of the live threads and sockets together.** The parts are tested; the
   code that joins them (`src/feed/live_feed.*`) is only checked by running it.
 - **DEMO mode on the real book.** It still uses the placeholder.

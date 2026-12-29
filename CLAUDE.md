@@ -18,7 +18,7 @@ fauxchange is two things in one codebase:
 It is also the owner's portfolio project for systems and quant engineering roles.
 Correctness, determinism, tests, and measured benchmarks matter more than feature count.
 
-Current state: Phase 0 (scaffolding) is done. Phase V is nearly done: the viewer runs live on a
+Current state: Phase 0 (scaffolding) is done. Phase V has met its goal: the viewer runs live on a
 verified book, and `docs/PLAN.md` lists what is left. The mock exchange answers ping, time and
 depth; its matching engine is not implemented yet (Phase 1). Read `docs/PLAN.md` before
 starting work; it says what each phase contains and how it is judged done.
@@ -149,7 +149,8 @@ Binaries land in `build/bin/`.
 - The project is "Binance-compatible". Do not use the name or logo of Binance or any other
   exchange in the project name or branding, and do not imply affiliation.
 - No real credentials anywhere. Config files hold made-up keys.
-- Small, logical commits with clear messages. Do not create a remote repository or push
+- Small, logical commits with clear messages. No attribution in commit messages or pull
+  requests: no `Co-Authored-By` line and no "Generated with" line. Do not create a remote repository or push
   without asking the owner.
 - Before installing anything on the owner's machine, say what and wait for an OK.
 
@@ -180,6 +181,7 @@ Rules for the orchestrator:
    to the agent that owns it. Never weaken a test to make it pass.
 5. If the spec is ambiguous, stop and ask the owner.
 6. After 3 failed rounds of tests or review, stop and give the owner a summary.
-7. Log each handoff in `tickets/<id>/log.md`: agent, result, retries, time, and token usage
-   if available. Do not estimate missing numbers; write "not available".
+7. Log each handoff in `tickets/<id>/log.md`, which stays out of git, as do reviews and test
+   output: agent, result, retries, time, and token usage if available. Do not estimate missing
+   numbers; write "not available".
 8. Never push, merge to main, deploy, use real API keys, or place real orders.
