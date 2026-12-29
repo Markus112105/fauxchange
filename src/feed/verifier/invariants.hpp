@@ -3,8 +3,8 @@
 // Invariant checks: cheap tests that run between reconciliations and catch a book or a
 // stream that has plainly gone wrong.
 //
-// OWNER-WRITTEN. The bodies in invariants.cpp are placeholders that throw NotImplemented. The
-// behavior is specified by tests/unit/feed/test_invariants.cpp.
+// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
+// rewrite it. The behavior is specified by tests/unit/feed/test_invariants.cpp.
 //
 // The functions are pure. Time is passed in; nothing here reads a clock.
 
