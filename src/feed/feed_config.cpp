@@ -97,7 +97,9 @@ ReconcileConfig parse_reconcile(const Json& json, const std::string& where) {
       json, {"interval_seconds", "snapshot_limit", "compare_levels", "min_match_percent"}, where);
   ReconcileConfig reconcile;
   std::int64_t interval = reconcile.interval.count();
-  optional_integer(json, "interval_seconds", where, 1, 86400, interval);
+  // Each check costs request weight. At 5 s even the heaviest snapshot (250) stays at 3000 a
+  // minute, half of what the exchange allows.
+  optional_integer(json, "interval_seconds", where, 5, 86400, interval);
   reconcile.interval = std::chrono::seconds(interval);
   optional_integer(json, "snapshot_limit", where, 1, kMaxLimit, reconcile.snapshot_limit);
   optional_integer(json, "compare_levels", where, 1, kMaxLimit, reconcile.compare_levels);

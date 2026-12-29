@@ -121,6 +121,16 @@ TEST_CASE("feed config: problems are reported with the field that caused them", 
              "invariants.stall_seconds: must be a whole number");
 }
 
+TEST_CASE("feed config: checks may not be closer together than 5 seconds", "[feed_config]") {
+  // Each one costs request weight, and one a second with a large snapshot is over the limit.
+  CHECK_THROWS_MATCHES(
+      parse_feed_config(minimal_plus(R"("reconcile": {"interval_seconds": 4})")), ConfigError,
+      MessageMatches(ContainsSubstring("reconcile.interval_seconds: must be between 5 and 86400")));
+  const FeedConfig config =
+      parse_feed_config(minimal_plus(R"("reconcile": {"interval_seconds": 5})"));
+  CHECK(config.reconcile.interval == std::chrono::seconds(5));
+}
+
 TEST_CASE("feed config: base URLs must be TLS URLs of the right kind", "[feed_config]") {
   const auto with_urls = [](const std::string& rest, const std::string& ws) {
     return R"({"exchange": {"name": "x", "rest_base_url": ")" + rest + R"(", "ws_base_url": ")" +

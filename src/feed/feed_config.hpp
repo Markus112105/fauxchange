@@ -31,6 +31,7 @@ struct ExchangeConfig {
 
 struct ReconcileConfig {
   /// How often a fresh REST snapshot is fetched to check the local book against.
+  /// At least 5 seconds in a config file: every check costs request weight.
   std::chrono::seconds interval{10};
   /// The `limit` of that snapshot. Must be greater than `compare_levels`.
   std::size_t snapshot_limit = 1000;
