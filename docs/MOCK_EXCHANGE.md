@@ -47,12 +47,11 @@ The rest of the engine is the project owner's to write.
 
 ## Tests
 
-**C++ tests.** The CTest labels `feedspec` and `engine` hold the specifications of book
-sync, the verifier and the matching engine. Almost every test in them describes code that is
-not written yet and fails with a `TODO` message that says so. The exceptions are under the
-`engine` label:
+**C++ tests.** The CTest label `engine` holds the specification of the matching engine. Most
+of its tests describe code that is not written yet and fail with a `TODO` message that says
+so. The exceptions:
 
-- It also holds the unit tests of `GET /api/v3/depth` that need a seeded order book. Those
+- The label also holds the unit tests of `GET /api/v3/depth` that need a seeded order book. Those
   pass, because the two engine methods they go through exist.
 - The one test of the engine specification that needs nothing but those two methods passes
   as well.

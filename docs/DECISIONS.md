@@ -155,3 +155,27 @@ owner approved its ticket and its spec; the owner's decisions are recorded in
 |---|---|---|
 | 69 | On 2026-12-29 the owner asked to make the repository public and ready for open source. Chosen without the owner: `CONTRIBUTING.md` closes the four owner-written parts to pull requests and asks for an issue before larger work; `SECURITY.md` asks for private vulnerability reports; no code of conduct and no issue templates were added. The exchange's terms on redistributing market data (entry 26) could not be read by the agent, so that check was left to the owner (entry 70). | The first restates the ownership rule of `CLAUDE.md` where a contributor will look. Private reports need GitHub's private vulnerability reporting switched on. The full terms are a PDF that answered HTTP 403 to the agent. |
 | 70 | The recorded Binance.US fixture (entry 26) stays in the public repository. This is the owner's decision, on 2026-12-29: "publish as is". | The owner was told that the agent could not read the terms, was given the link and the alternative (synthetic data and a rewritten history), and chose to publish. |
+
+## Finishing live mode
+
+On 2026-12-29 the owner asked: "finish live mode using the subagents". The entries below were
+decided by the orchestrating agent or by the agents it started, not by the owner, except where
+an entry says otherwise. All are the owner's to reverse.
+
+| # | Decision | Reason |
+|---|---|---|
+| 71 | The request was read as asking for `BookSync` and the verifier, which `CLAUDE.md` reserves for the owner. Coding agents wrote both. The owner asked for live mode and did not name the two pieces; that reading is the orchestrator's. | Live mode cannot run without them, and nothing else was missing from it. Both directories stay reserved: agents do not change them again unless the owner asks for exactly that. The headers and READMEs there say who wrote the code. No engine or replay code was written under this request. |
+| 72 | A diff whose `u` equals the book's update ID is `Stale`. | It holds nothing the book lacks. The documentation words the case two ways and the test accepts both (DESIGN.md, open question 2). |
+| 73 | A snapshot whose `lastUpdateId` is one less than the first buffered `U` is `TooOld`. | Step 4 of the documented procedure rejects it as written, although the diff would follow on. The cost is one more snapshot (open question 3). |
+| 74 | A reference snapshot is compared with the book as it was at the reference's update ID. The driver remembers the last few dozen book states for this. `align()` waits for a reference that is ahead, and discards one that is behind and not remembered; that one is counted as misaligned. | In the first live run every reference arrived 1 to 3 diffs behind the book, so comparing only on arrival would have checked nothing. In a 50-second capture all ten references ended exactly where a diff ended, so the state to compare with exists (open question 1). |
+| 75 | In a reconciliation, a side that is empty in the reference and not in the local book, or the other way round, fails. Two empty sides agree. | A match percentage over no levels is undefined, and passing would vouch for levels nothing has checked (open question 12). |
+| 76 | The cells the tests leave blank in the state machine's table: `BookSynced` in OUT_OF_SYNC changes nothing; `GapDetected` leaves INITIALIZING as it is; `GapDetected` and `VerificationFailed` in RESYNCING give OUT_OF_SYNC. | None of them can make an untrusted book trusted. The table is in `src/feed/verifier/sync_state_machine.hpp` (open question 11). |
+| 77 | Two cases no test looks at, chosen by the agent that wrote `BookSync`: a diff that leaves a hole in the buffer is still answered `Buffered`, and a snapshot given to a synced book replaces it. | Whether a hole matters depends on where the snapshot falls, so the snapshot's answer is the place to find it. The driver never does the second (open questions 7 and 8). |
+| 78 | When a fresh snapshot gives a book that breaks an invariant, the driver backs off before asking again. | The next snapshot would most likely give the same book, and each costs 250 of the 6000 request weight a minute allows. Asking at once could repeat without end. |
+| 79 | The feed specification is a required CI step. The must-pass test command in README.md and CONTRIBUTING.md is `ctest --test-dir build -LE engine`. | PLAN.md asks for the first once the code is written. The second follows: leaving out `feedspec` would hide a broken book sync. Entry 12 describes the state before this. |
+| 80 | Phase V is not marked finished. The one-hour run, the forced-disconnect check and DEMO mode's placeholder book stay open, and no match rate is written down. | None of the three has been done. The live runs so far were short, and `CLAUDE.md` keeps measured results out of the docs until the owner has measured them. |
+| 81 | `CLAUDE.md` was not updated with the other documents on 2026-12-29. It still says that book sync and the verifier are unwritten and that the `feedspec` tests fail. | It holds the standing instructions agents work under, and the owner had not asked for a change to it. New wording was handed over for the owner to approve. |
+
+Entry 19 says that neither `FeedDriver` nor `LiveFeed` has ever run. Both have since: the
+driver's tests pass, and `LiveFeed` ran against Binance.US on 2026-12-29. `LiveFeed` still has
+no automated test.

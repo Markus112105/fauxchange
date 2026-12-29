@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml)
 
-A terminal order-book viewer, in progress. The goal: follow a live crypto exchange's public
-feed, check the local book against the exchange, and never show a stale book as if it were
-live. Today it replays a recording; live mode is not finished.
+A terminal order-book viewer, in progress. It follows a live crypto exchange's public feed,
+checks its local book against the exchange, and is built never to show a stale book as if it
+were live. Live mode runs; its long-run checks have not been done yet.
 
 > fauxchange is an independent open-source project. It is not affiliated with, endorsed by,
 > or connected to Binance, Binance.US, or any other exchange. It reads public market data
@@ -15,36 +15,44 @@ live. Today it replays a recording; live mode is not finished.
 *DEMO mode, not live: a recorded BTCUSDT session replayed through a placeholder book. The
 SYNCED label is scripted, and nothing here has been verified against the exchange.*
 
-<!-- Replace with a live-mode picture once live mode works. -->
+<!-- Replace with a live-mode picture. -->
 
 ## Status
 
-**The viewer runs in DEMO mode only. Live mode is waiting on two pieces of logic that are
-specified by tests and not yet written.**
+**The viewer runs against a live exchange and in DEMO mode. Live mode first ran on 2026-12-29
+and has had short runs only.**
 
 What works today:
 
-- **The viewer in DEMO mode.** A depth ladder with asks above and bids below, size bars and
+- **Live mode.** The viewer builds a local book from the exchange's snapshot and diff stream
+  (`src/feed/book_sync`) and checks it with a state machine, fresh snapshots and invariants
+  (`src/feed/verifier`). In its first run, against Binance.US, it synced within about two
+  seconds and quit cleanly.
+- **The viewer's screen.** A depth ladder with asks above and bids below, size bars and
   running totals, the spread and mid price, a trade tape colored by which side took, and a
-  status bar. It replays a recorded session through a temporary placeholder book, and every
-  frame says DEMO.
+  status bar.
+- **DEMO mode.** It replays a recorded session through a temporary placeholder book, and
+  every frame says DEMO.
 - **The feed clients.** A TLS WebSocket client that reconnects with backoff and a REST
   client for depth snapshots, both with the exchange's address taken from the config file.
   Tested against a local TLS server, and used to record the fixture below.
 - **A capture tool** that records raw depth diffs, trades and snapshots into a fixture file.
 - **Fixtures.** Two minutes of BTCUSDT recorded from Binance.US, and seven hand-written
   scenarios (a snapshot that is too old, a gap, duplicates, and so on).
-- **The specification of the missing logic.** 76 tests that say what book sync and the
-  verifier must do, and 25 more for the glue that calls them. They compile, and each fails
-  with a `TODO(phase-V)` message.
+- **The feed specification.** The tests that say what book sync, the verifier and the driver
+  that calls them must do. All of them pass.
 
 What does not work yet:
 
-- **Live mode.** `viewer --config ...` exits with a message naming what is missing: applying
-  the exchange's snapshot and diff stream to a local book (`src/feed/book_sync`), and
-  verifying that book (`src/feed/verifier`: the sync state machine, reconciliation against
-  fresh snapshots, invariant checks).
+- **The long-run checks.** The one-hour live run and the forced-disconnect check have not been
+  done, so Phase V is not finished.
 - **Any measured result.** No match rate has been measured, so none is claimed here.
+- **An automated test of the live threads and sockets together.** The parts are tested; the
+  code that joins them (`src/feed/live_feed.*`) has only been run by hand.
+- **DEMO mode on the real book.** It still uses the placeholder.
+
+Book sync and the verifier were written by coding agents at the owner's request; see
+[DECISIONS.md](docs/DECISIONS.md#finishing-live-mode).
 
 The [roadmap](docs/PLAN.md) has the details, under "Phase V".
 
@@ -79,7 +87,7 @@ In DEMO mode the sync states are scripted: the book starts INITIALIZING, becomes
 and goes OUT_OF_SYNC when the recording ends, then starts over. Press `r` to see what a
 book that cannot be trusted looks like: dimmed, under a STALE banner.
 
-### Live mode (not available yet)
+### Live mode
 
 ```sh
 ./build/bin/viewer --config config/viewer.example.jsonc
@@ -87,6 +95,7 @@ book that cannot be trusted looks like: dimmed, under a STALE banner.
 
 The config file names the exchange. Its REST and WebSocket base URLs are settings, not
 constants, and the example points at Binance.US. Use an exchange that serves your location.
+Live mode has not had a long run yet; see [Status](#status).
 
 ### Recording a fixture
 
@@ -100,15 +109,15 @@ This connects to the configured exchange. See `./build/bin/capture --help`.
 ### Tests
 
 ```sh
-ctest --test-dir build -LE "engine|feedspec" --output-on-failure
+ctest --test-dir build -LE engine --output-on-failure
 ```
 
-This must pass. The labels it leaves out, `feedspec` (book sync and the verifier) and
-`engine` (the matching engine), are expected to fail: they specify code that is not written
-yet. To run one, use `ctest --test-dir build -L feedspec` or `-L engine`. A few tests under
-`engine` do pass; [MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md#tests) says which and why.
+This must pass. It includes the feed specification, which `-L feedspec` runs by itself. The
+label it leaves out, `engine` (the matching engine), is expected to fail: it specifies code
+that is not written yet. A few tests under `engine` do pass;
+[MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md#tests) says which and why.
 
-## How it is meant to work
+## How it works
 
 The exchange publishes a procedure for keeping a local order book: buffer the stream of
 changes, fetch a snapshot, drop the changes the snapshot already contains, and apply the
@@ -118,8 +127,9 @@ match the exchange. The viewer's premise is that "should" is worth checking:
 - A state machine (INITIALIZING, SYNCED, OUT_OF_SYNC, RESYNCING) says at every moment
   whether the book on screen can be trusted, and the ladder is dimmed and marked when it
   cannot.
-- Every few seconds the local book is compared with a fresh snapshot from the exchange, and
-  the share of matching levels is shown, for bids and asks separately.
+- Every few seconds a fresh snapshot is fetched from the exchange and compared with the local
+  book as it was at the snapshot's update ID. The share of matching levels is shown, for bids
+  and asks separately.
 - Invariants are checked continuously: the book is not crossed, the stream has not gone
   quiet, the number of levels is not growing without bound.
 

@@ -18,14 +18,15 @@ fauxchange is two things that share one codebase:
 This document records the rules the code must follow and the decisions made so far. The
 roadmap is in [PLAN.md](PLAN.md). Built so far: the build, the common types, the engine
 interface, two REST endpoints (Phase 0), and the feed clients, the viewer and its DEMO mode
-(Phase V). The book-sync and verifier logic behind the viewer's live mode is specified by
-tests and not yet written. Also written: the handler for a third REST endpoint,
-`GET /api/v3/depth`, with the seeding of the order books it serves (ticket 0001-depth, taken
-ahead of Phase 2). It goes through two methods of the engine, `OrderBook::add()` and
-`OrderBook::depth()`. Both exist since 2026-12-28, written by a coding agent at the owner's
-request: `add()` for a limit order that rests without trading, which is what the seeding
-needs, and `depth()`. With them the server serves the seeded books. The rest of the engine,
-all matching included, waits for the owner.
+(Phase V). The book-sync and verifier logic behind the viewer's live mode is written too, by
+coding agents at the owner's request, and live mode runs; Phase V's one-hour run has not
+been done. Also written: the handler for a third REST endpoint, `GET /api/v3/depth`, with
+the seeding of the order books it serves (ticket 0001-depth, taken ahead of Phase 2). It
+goes through two methods of the engine, `OrderBook::add()` and `OrderBook::depth()`. Both
+exist since 2026-12-28, written by a coding agent at the owner's request: `add()` for a
+limit order that rests without trading, which is what the seeding needs, and `depth()`. With
+them the server serves the seeded books. The rest of the engine, all matching included,
+waits for the owner.
 Sections below say which parts are built and which are planned.
 
 ## Architecture rules
@@ -86,9 +87,10 @@ src/feed/feed_driver.*   the glue that calls book sync and the verifier (pure lo
 src/feed/live_feed.*     the queue, threads and sockets around the driver
 src/feed/ws_client/      TLS WebSocket client: reconnect with backoff, ping/pong
 src/feed/rest_client/    HTTPS GET, for depth snapshots
-src/feed/book_sync/      the local order book           (owner-written; interface only so far)
+src/feed/book_sync/      the local order book           (reserved for the owner; written by
+                         a coding agent at the owner's request)
 src/feed/verifier/       state machine, reconciliation,
-                         invariants, history            (owner-written; interface only so far)
+                         invariants, history            (the same)
 src/viewer/              the terminal UI
 src/viewer/demo/         TEMPORARY: placeholder book and fixture replay for DEMO mode
 tools/capture/           records raw feed messages into a fixture file
@@ -221,8 +223,8 @@ Built in Phase V, except where marked.
                        network thread                          feed thread                       UI thread
                 ┌──────────────────────────┐          ┌──────────────────────────┐        ┌───────────────────┐
 exchange ─wss──>│ WsClient    stamp, parse │          │ FeedDriver               │        │ render at a fixed │
-exchange <─https│ RestClient  stamp, parse │─ queue ─>│   BookSync      (owner)  │─ view ─>│ frame rate        │
-                └──────────────────────────┘          │   verifier      (owner)  │        └───────────────────┘
+exchange <─https│ RestClient  stamp, parse │─ queue ─>│   BookSync               │─ view ─>│ frame rate        │
+                └──────────────────────────┘          │   verifier               │        └───────────────────┘
                               ▲                        └────────────┬─────────────┘                  │
                               └──── snapshot requests, reconnect ───┘ <──── resync, switch symbol ───┘
 ```
@@ -255,15 +257,19 @@ queue, is a decision for when a consumer has been seen to fall behind.
 | Part | Where | Written by |
 |---|---|---|
 | WebSocket and REST clients, parser, config, queue, fixtures | `src/feed` | contributors |
-| Applying snapshots and diffs to a local book | `src/feed/book_sync` | the owner |
-| Sync state machine, reconciliation, ghost pruning, invariants, history | `src/feed/verifier` | the owner |
+| Applying snapshots and diffs to a local book | `src/feed/book_sync` | reserved for the owner; the present code is a coding agent's |
+| Sync state machine, reconciliation, ghost pruning, invariants, history | `src/feed/verifier` | reserved for the owner; the present code is a coding agent's |
 | `FeedDriver` and `LiveFeed`: calling the above in the right order | `src/feed` | contributors |
 | Terminal UI | `src/viewer` | contributors |
 | Placeholder book and fixture replay for DEMO mode | `src/viewer/demo` | contributors; temporary |
 
+The two reserved parts were written on 2026-12-29, when the owner asked for live mode to be
+finished ([DECISIONS.md](DECISIONS.md#finishing-live-mode)). They stay reserved: the owner may
+rewrite them, and nobody else changes them unless the owner asks.
+
 The driver holds no opinions about order books. Every judgment (is this diff in sequence,
-does the book match, is it crossed, can it be trusted) is made by an owner-written function
-and the driver acts on the answer.
+does the book match, is it crossed, can it be trusted) is made by a function in one of those
+two directories and the driver acts on the answer.
 
 ### How the architecture rules apply
 
@@ -300,16 +306,23 @@ and a local book at update 1003 differ by three updates that nobody got wrong. R
 match rate for that pair would turn ordinary market activity into "desyncs", and the busier
 the market the worse the number would look. `reconcile()` therefore compares only when the
 two update IDs are equal and otherwise reports `Misaligned`, which is counted separately
-and is never a verdict on the book. How a snapshot and the book are brought to the same
-update ID is [an open question](#open-questions-for-the-feed).
+and is never a verdict on the book.
+
+**A reference usually arrives late.** On a live stream the book has moved on by the time the
+snapshot is in. The driver therefore remembers the last few dozen states of the book, one per
+applied diff, and compares a reference with the state at exactly its update ID. A reference
+that is ahead of the book waits for the book to reach it. One that is behind and matches no
+remembered state is discarded and counted as misaligned. The evidence for this is under
+[question 1](#open-questions-for-the-feed).
 
 ### DEMO mode
 
-Until `BookSync` and the verifier exist, live mode exits with a message that says what is
-missing. `viewer --demo <fixture>` replays a recorded fixture through `PlaceholderBook`, a
-few lines that write levels into two maps and ignore update IDs altogether. It lives in
+DEMO mode was built before `BookSync` and the verifier existed, and it still does not use
+them. `viewer --demo <fixture>` replays a recorded fixture through `PlaceholderBook`, a few
+lines that write levels into two maps and ignore update IDs altogether. It lives in
 `src/viewer/demo`, outside `src/feed/book_sync`, with TEMPORARY at the top of every file.
 Every frame says DEMO, and no match rate is ever shown in it, because nothing is measured.
+Whether it moves to `BookSync` or goes is open (question 9 below).
 
 ## Configuration format: JSON
 
@@ -349,7 +362,7 @@ Python (pytest, ccxt, python-binance) is used only by the tests under `tests/com
 |---|---|---|
 | Unit tests | `src/common`, the REST router and HTTP server, the feed clients against a loopback TLS server, the parser, config and fixtures, and the viewer's drawing and DEMO mode | `ctest --test-dir build -LE "engine\|feedspec"` |
 | Engine specification | The behavior Phase 1 must implement. Fails until then, except the one test case that needs only `add()` for resting orders and `depth()`. The label also holds the unit tests of `GET /api/v3/depth` that go through `OrderBook::add()` and `OrderBook::depth()` (tags `[depth][engine]`); they pass now that those two methods exist. | `ctest --test-dir build -L engine` |
-| Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Fails until Phase V is implemented. | `ctest --test-dir build -L feedspec` |
+| Feed specification | The behavior of `src/feed/book_sync` and `src/feed/verifier`, and the driver that runs on top of them. Must pass. | `ctest --test-dir build -L feedspec` |
 | Compat tests | Unmodified ccxt and python-binance against the running server | `pytest tests/compat` |
 | Black-box tests | The running server over HTTP on loopback, against a ticket's spec: offline and automated. Their place is `tests/conformance`; those of ticket 0001-depth are among them. Those marked `waits_for_engine` need a seeded book, which the server can build now that `OrderBook::add()` and `OrderBook::depth()` exist. | `tests/compat/.venv/bin/python -m pytest tests/conformance -v` |
 | Testnet comparison (Phase 2) | Response shapes against the real Spot Testnet. Separate work from the black-box tests: run by hand, not written yet, and it gets a subdirectory of its own when it is written. | — |
@@ -442,6 +455,9 @@ logged in [DECISIONS.md](DECISIONS.md).
   view no longer moves and "ago" would stop being true. The trade tape is left as it is:
   each trade carries its own time. A match rate measured before the book was last rebuilt
   is shown dimmed and marked "before resync", on a running feed and on a stopped one.
+- **A fresh snapshot that breaks an invariant is followed by a wait.** If the book is crossed
+  or too large right after a sync, asking again at once would most likely get the same book
+  and spend another full snapshot. The driver backs off instead.
 - **A desync event is recorded once per loss of trust.** Trouble while the book is already
   untrusted is not a second one.
 - **Before the first sync, trouble leaves the state at INITIALIZING.** OUT_OF_SYNC and
@@ -456,7 +472,9 @@ logged in [DECISIONS.md](DECISIONS.md).
 
 ## Open questions for the feed
 
-For the owner, in Phase V. The tests leave each of these open on purpose.
+The tests leave each of these open on purpose. Some were answered on 2026-12-29, when live
+mode was finished. Those answers were chosen by the coding agents, not by the owner, and are
+the owner's to change; each is marked **Answered** below. The rest are for the owner.
 
 1. **Aligning a reference snapshot with the book.** Depth diffs arrive in batches, so the
    local book only ever exists at the update IDs where a batch ends. A snapshot's
@@ -473,13 +491,24 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
    else, and the driver always compares the reference with the book as it is now. The
    option of keeping recent book states does not fit through that. Choosing it means
    changing the driver and the interface, not only writing `align()`.
+
+   **Answered (2026-12-29): keep recent book states.** `FeedDriver` remembers the last few
+   dozen states and compares a reference with the one at exactly its update ID. `align()`
+   waits for a reference that is ahead of the book, and discards one that is behind and not
+   remembered. The evidence is the first live run, against binance.us: every reference
+   snapshot arrived 1 to 3 diffs behind the book, so comparing on arrival would have compared
+   nothing. In a 50-second capture (383 diffs, 10 snapshots) all ten `lastUpdateId`s were
+   exactly the final update ID of a diff, so a remembered state exists to compare with. A
+   reference that falls inside a diff would still be misaligned; none has been seen.
 2. **A diff whose final update ID equals the book's.** The documented text says to ignore an
    event whose `u` is *less than* the book's ID in one place and to discard buffered events
    whose `u` is *less than or equal to* the snapshot's in another. Applying such a diff is
    harmless (it restates the book), so the test accepts either `Applied` or `Stale`.
+   **Answered (2026-12-29): `Stale`.** Such a diff holds nothing the book lacks.
 3. **A snapshot whose `lastUpdateId` is one less than the first buffered diff's `U`.** Step
    4 of the procedure rejects it ("strictly less than"), although the diff would follow on
    from it exactly. No test covers this boundary.
+   **Answered (2026-12-29): `TooOld`,** as step 4 is written. The cost is one more snapshot.
 4. **Strictness after sync.** The rule is often stated as "each diff's first update ID
    must follow the previous diff's last". The documented procedure is looser: it also
    accepts an overlapping diff. The tests follow the documented procedure. If strictness is
@@ -492,6 +521,7 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
    also not literally true of real data: in the recorded fixture the snapshot is as of
    update ...623 and the first diff applied is [...624, ...624], which follows it and does
    not contain it.
+   `BookSync` follows the tests, so the looser rule is what runs. Still open for the owner.
 5. **What a stall is.** The driver counts depth diffs and trades, and not pings (the
    exchange documents a ping every 20 seconds). So a connected stream that stops sending
    data is caught. The cost: a symbol with no book change and no trade for
@@ -511,6 +541,8 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
 7. **A snapshot arriving for a book that is already synced,** or with nothing buffered. The
    driver never does this (it calls `reset()` first), so `BookSync::on_snapshot` is
    unspecified there.
+   **Answered (2026-12-29): the snapshot becomes the book,** replacing any there was. No test
+   covers it.
 8. **A gap inside the buffered diffs.** The snapshot's answer is specified (`TooOld`, see
    the decisions above). What `on_diff()` should answer for the diff that leaves the hole,
    while there is still no book, is not: the tests do not look at it, so the hole may be
@@ -520,18 +552,32 @@ For the owner, in Phase V. The tests leave each of these open on purpose.
    that empties its buffer there fails that line. And if `on_diff()` answers `Gap` for the
    hole diff, the driver reports `GapDetected` from INITIALIZING or RESYNCING, which are
    cells the state-machine tests leave blank.
+   **Answered (2026-12-29): `Buffered`.** The hole is found when the snapshot arrives, because
+   whether it matters depends on where the snapshot falls. The diffs from the hole onward are
+   kept.
 9. **Whether DEMO mode outlives the placeholder.** Once `BookSync` exists the replay could
    run through it, which would make the demo an honest offline mode. Or it can go.
+   `BookSync` exists since 2026-12-29; this is still open.
 10. **Policy that sits in the driver and not in the verifier.** `FeedDriver` was written by
     the agent and makes these choices, each of which the owner may want inside the verifier
     instead: ghost levels are erased only after a reconciliation that passed; trouble while
     the book is already untrusted is not a second desync; a reference that never lines up
     with the book is counted as misaligned when the next one is due (the driver builds that
     report itself); and what counts as a message for the stall check. Moving any of them
-    means widening the verifier's interface.
+    means widening the verifier's interface. Since 2026-12-29 the driver also holds the
+    remembered book states of question 1 and the wait after a fresh snapshot that breaks an
+    invariant. Still open.
 11. **Loose ends in the specification.** `InvariantViolation::StalledStream` is returned by
     no function (the driver calls `is_stalled()` directly), and a few cells of the state
     machine's transition table are left blank by the tests (the header shows which).
+    **The blank cells were answered on 2026-12-29,** each so that an untrusted book is never
+    made trusted: `BookSynced` in OUT_OF_SYNC changes nothing, `GapDetected` leaves
+    INITIALIZING as it is, and `GapDetected` or `VerificationFailed` in RESYNCING gives
+    OUT_OF_SYNC. `StalledStream` is as it was.
+12. **An empty side against one that is not.** Found while `reconcile()` was written: if the
+    reference has no levels on a side and the local book has some, no level is compared, and
+    the tests do not say whether the side passes.
+    **Answered (2026-12-29): it fails,** because nothing has shown those levels to be right.
 
 ## Open decisions
 

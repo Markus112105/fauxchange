@@ -60,7 +60,7 @@ service that day.
 | Combined stream | `/stream?streams=<streamName1>/<streamName2>`; events arrive wrapped as `{"stream": "<streamName>", "data": <rawPayload>}`. Symbols in stream names are lower case. | `combined_stream_target`, `parse_stream_message` |
 | Depth diff stream | `<symbol>@depth@100ms` or `<symbol>@depth` (1000 ms). Fields `e` (`depthUpdate`), `E` event time, `s` symbol, `U` first update ID, `u` final update ID, `b` bids, `a` asks. | `depth_stream_name`, `parse.cpp` |
 | Trade stream | `<symbol>@trade`. Fields `e` (`trade`), `E` event time, `s` symbol, `t` trade ID, `p` price, `q` quantity, `T` trade time, `m` whether the buyer is the maker, `M` to be ignored. | `trade_stream_name`, `parse.cpp` |
-| Keeping a local book | The seven-step "Managing a Local Order Book" procedure and its update rule. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` (owner-written, not implemented yet) |
+| Keeping a local book | The seven-step "Managing a Local Order Book" procedure and its update rule. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` |
 | Error body | `{"code": <int>, "msg": "<text>"}` | `parse_depth_snapshot` |
 
 The feed asks for one combined stream per symbol, carrying the depth diff stream and the
@@ -265,14 +265,17 @@ From the feed (Phase V):
    connection actually closes. (`src/feed/parse.cpp`)
 8. **Whether a snapshot's `lastUpdateId` always falls on the last update ID of a diff
    event.** The docs do not say. In the one recorded session it did, twelve times out of
-   twelve. Reconciliation depends on the answer; see
-   [DESIGN.md](DESIGN.md#open-questions-for-the-feed). (`src/feed/verifier/reconcile.hpp`)
+   twelve, and in a 50-second capture on 2026-12-29 ten times out of ten. Reconciliation
+   depends on it: a reference that falls inside a diff cannot be compared and is counted as
+   misaligned. See [DESIGN.md](DESIGN.md#open-questions-for-the-feed).
+   (`src/feed/verifier/reconcile.hpp`)
 9. **Whether the exchange ever stops reporting a level without sending its removal.** This
    is the "ghost level" the verifier prunes. Neither documented nor observed: the recorded
    session contains none. (`src/feed/verifier/reconcile.hpp`)
 10. **Two boundary cases the documented procedure words inconsistently:** a diff whose `u`
     equals the book's update ID, and a snapshot whose `lastUpdateId` is exactly one less
-    than the first buffered `U`. Both are open questions in DESIGN.md. A third point: the
+    than the first buffered `U`. `BookSync` ignores the first as stale and refuses the
+    second as too old; the reasons are in DESIGN.md, questions 2 and 3. A third point: the
     site's procedure accepts a diff that overlaps the book's update ID, while the copy of
     the docs on the exchange's GitHub (last updated in 2024) requires each diff's `U` to
     equal the previous `u` + 1. The tests follow the site.
