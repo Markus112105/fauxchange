@@ -53,7 +53,7 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
       repository was pushed: both macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC
       15.2) stopped in the build. The Release job stopped on two `-Wmaybe-uninitialized`
       reports under `-Werror`; the sanitizer job started every compile at once and the
-      runner shut down. Commit `744f426` gets the build past both (`CMakeLists.txt`,
+      runner shut down. Commit `6b16bc6` gets the build past both (`CMakeLists.txt`,
       `.github/workflows/ci.yml`): the build step runs one compile per core, and the two
       reports are still printed but no longer stop the build, an exception since narrowed
       to the one file they come from. The run on that commit, the same day, is green on all
@@ -178,8 +178,8 @@ needing the next.
   [DECISIONS.md](DECISIONS.md), entry 1. Nothing reads them.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
   `ubuntu:24.04` container) had no warnings and all 161 must-pass tests passed at commit
-  `002c1d2`, which has every change made under `src`. The feed and engine specifications
-  failed there as they do on macOS. One commit to code came after it, `c22e018`: it adds
+  `00fa242`, which has every change made under `src`. The feed and engine specifications
+  failed there as they do on macOS. One commit to code came after it, `e6fbed6`: it adds
   assertions to two tests and was built and run on macOS only (Release, and with ASan and
   UBSan).
 - One macOS run of the must-pass tests reported one failure out of 161. The machine had
