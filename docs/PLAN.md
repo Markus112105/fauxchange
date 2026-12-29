@@ -142,8 +142,8 @@ To do:
 - [x] The measured match rate, written into the README with what it covers: one symbol on one
       exchange for one hour.
 - [ ] An automated test of `LiveFeed`.
-- [ ] CI has run and is green. It ran green on 2026-12-28 (Phase 0), with the feed
-      specification still allowed to fail. It has not run yet with that step required.
+- [x] CI has run and is green with the feed specification required: on 2026-12-29, on Linux
+      and macOS, as a Release build and with the sanitizers.
 
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
