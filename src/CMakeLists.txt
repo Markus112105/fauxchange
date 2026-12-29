@@ -35,7 +35,8 @@ target_link_libraries(fauxchange_api
 
 # feed_core: the local order book and its verifier. Pure logic with the same rule as the
 # engine: it links fauxchange_common and nothing else, so it cannot do I/O, parse JSON, or
-# include Boost even by accident. The bodies are written by the project owner (CLAUDE.md).
+# include Boost even by accident. Written by a coding agent at the owner's request, and
+# reserved for the owner (CLAUDE.md).
 add_library(fauxchange_feed_core STATIC
   feed/book_sync/book_sync.cpp
   feed/verifier/history.cpp
@@ -70,7 +71,7 @@ target_link_libraries(fauxchange_feed
 
 # viewer: the terminal order-book viewer. Drawing and key handling live in a library so the
 # unit tests can render frames off screen. viewer/demo is temporary: a placeholder book and a
-# fixture replay that let the UI run before the feed core is implemented.
+# fixture replay for DEMO mode, from before the feed core was implemented.
 add_library(fauxchange_viewer STATIC
   viewer/app.cpp
   viewer/demo/demo_replay.cpp
