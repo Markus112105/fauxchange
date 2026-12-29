@@ -26,8 +26,8 @@ What works today:
 
 - **Live mode.** The viewer builds a local book from the exchange's snapshot and diff stream
   (`src/feed/book_sync`) and checks it with a state machine, fresh snapshots and invariants
-  (`src/feed/verifier`). In its first run, against Binance.US, it synced within about two
-  seconds and quit cleanly.
+  (`src/feed/verifier`). In its first run, against Binance.US, it synced and quit
+  cleanly.
 - **The viewer's screen.** A depth ladder with asks above and bids below, size bars and
   running totals, the spread and mid price, a trade tape colored by which side took, and a
   status bar.

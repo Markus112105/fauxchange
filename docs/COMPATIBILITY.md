@@ -71,7 +71,7 @@ trade stream, and never sends a subscribe message: the streams are named in the 
 | Documented limit | What the feed does |
 |---|---|
 | Request weight of `GET /api/v3/depth` by `limit`: 1 to 100 costs 5, 101 to 500 costs 25, 501 to 1000 costs 50, 1001 to 5000 costs 250 | One `limit=5000` snapshot per sync (250). One `limit=1000` snapshot per reconcile interval: 50 every 10 seconds by default, 300 a minute. |
-| `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. A config with a shorter interval or a larger limit is not checked against it. |
+| `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. `reconcile.interval_seconds` below 5 is refused, which keeps the checks of a healthy book at 3000 a minute or less at any `snapshot_limit`. The combination is not checked further: with checks every 5 seconds *and* a `snapshot_limit` above 1000, a fault that keeps returning right after a check has passed can exceed the limit for as long as it lasts (DECISIONS.md, entry 83). |
 | HTTP 429 when a rate limit is broken, 418 when the address is banned; both carry `Retry-After` in seconds | No REST request is sent until `Retry-After` has passed, or for 60 seconds when the header is missing. The pause is kept when the viewer switches symbol. |
 | The server pings every 20 seconds and disconnects a client that sends no pong within a minute | Pongs are sent automatically. Pings are not taken as a sign of life: the stall check looks only at depth diffs and trades. |
 | A connection lasts at most 24 hours | The disconnect is handled like any other: reconnect with backoff, then a full resync. |

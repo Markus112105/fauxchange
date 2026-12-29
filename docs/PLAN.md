@@ -127,8 +127,9 @@ owner's to write; see [DECISIONS.md](DECISIONS.md#finishing-live-mode)):
 - [x] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
       `match_percent`, `VerifierHistory`.
 - [x] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. It was
-      written earlier and could not run until those two existed. Its 25 tests pass. It has
-      since gained a memory of recent book states, for the alignment of references.
+      written earlier and could not run until those two existed. Its 41 tests pass. It has
+      since gained a memory of recent book states, for the alignment of references; a limit on
+      how long a book may go unchecked; and a growing wait between resyncs.
 - [x] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
       the driver. First run on 2026-12-29 against binance.us. `LiveFeed` still has no
       automated test; it is checked by running it.
@@ -207,11 +208,10 @@ next.
 
 **Findings (2026-12-29, finishing live mode)**
 
-- With `BookSync` and the verifier written, the whole feed specification passes: 101 of 101
-  tests, the 25 driver tests included. That covers the recorded-session tests, whose
+- With `BookSync` and the verifier written, the whole feed specification passes: 118 of 118
+  tests, the 41 driver tests included. That covers the recorded-session tests, whose
   expectation had until then rested on throwaway code.
-- The viewer ran live for the first time, against binance.us. It synced within about two
-  seconds and quit cleanly.
+- The viewer ran live for the first time, against binance.us. It synced and quit cleanly.
 - Every reference snapshot arrived 1 to 3 diffs behind the book, unlike in the recorded
   fixture. The first version of the driver compared a reference only with the book as it
   stood, so it could not have compared any of them.
