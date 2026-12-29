@@ -70,7 +70,8 @@ class FeedDriver {
  public:
   /// How long to wait before asking again after a sync snapshot that failed or could not be
   /// used. Each further failure in a row doubles the wait, up to kSnapshotRetryMax, so a
-  /// fault that lasts does not turn into a stream of heavy requests. A sync resets it.
+  /// fault that lasts does not turn into a stream of heavy requests. A sync resets it, unless
+  /// the new book breaks an invariant at once: such a snapshot could not be used either.
   static constexpr Duration kSnapshotRetryDelay = std::chrono::seconds(1);
   static constexpr Duration kSnapshotRetryMax = std::chrono::seconds(60);
   /// The least time between two resyncs asked for by the user. A resync costs a full
@@ -80,6 +81,12 @@ class FeedDriver {
   static constexpr Duration kRateLimitPause = std::chrono::seconds(60);
   /// Samples and desync events kept in the rolling history.
   static constexpr std::size_t kHistoryCapacity = 120;
+  /// How many states of the book are kept for a reference snapshot to be compared with, the
+  /// current one included. By the time the REST answer arrives the book has moved on: by 1 to
+  /// 3 diffs on binance.us on 2026-12-29. At one diff per 100 ms, 32 states reach back about
+  /// 3 s, enough for an answer ten times slower. Each one is a copy of the whole book, at 16
+  /// bytes a level, so the number is kept small.
+  static constexpr std::size_t kRecentBooks = 32;
 
   /// What a driver has learned about pacing its REST requests. It concerns the address the
   /// requests come from, not the symbol being followed, so when a driver is replaced (a
@@ -136,15 +143,26 @@ class FeedDriver {
   // The most levels per side kept for display.
   static constexpr std::size_t kDisplayLevels = 100;
 
+  // The book as it was at one update ID.
+  struct PastBook {
+    BookView book;
+    // The diff that led to this state from the one before it. Empty for the first state after
+    // a sync. It says which levels the exchange has reported on since the state before.
+    DepthDiff diff;
+  };
+  using PastBooks = std::deque<PastBook>;
+
   void lose_trust(SyncEvent event, DesyncCause cause, Timestamp at);
   void start_over(Timestamp at);
-  void forget_requests();
+  void forget_old_book();
   void remember_book();
+  void record_state(const DepthDiff& diff);
   void maybe_request_sync(Timestamp at, DriverActions& actions);
   void retry_sync_later(Timestamp at);
   void check_invariants(Timestamp at);
   void consider_reference(const DepthSnapshot& reference, Timestamp at);
-  void compare(const DepthSnapshot& reference, Timestamp at);
+  void compare(PastBooks::iterator state, const DepthSnapshot& reference, Timestamp at);
+  void prune_ghost(PastBooks::iterator state, const GhostLevel& ghost);
   void count_misaligned(std::uint64_t reference_update_id, Timestamp at);
 
   const FeedConfig config_;
@@ -164,8 +182,9 @@ class FeedDriver {
   Timestamp last_message_at_;
   bool stall_reported_ = false;
   Duration retry_delay_ = kSnapshotRetryDelay;
-  // Whether the latest comparison was made on the book as it is now, not on one that has
-  // been replaced by a resync since.
+  // Whether the latest comparison was of the book now being followed, not of one that a resync
+  // has replaced since. The state compared may be some diffs old; the sample's update ID says
+  // which one it was.
   bool match_is_current_ = false;
   std::optional<Timestamp> last_requested_resync_at_;
 
@@ -177,6 +196,10 @@ class FeedDriver {
   Timestamp rest_blocked_until_;
   /// A reference snapshot that align() said to hold on to.
   std::optional<DepthSnapshot> waiting_reference_;
+
+  /// The last kRecentBooks states of the book, oldest first. While the book is synced the
+  /// newest is the book as it is now; otherwise there are none.
+  PastBooks recent_books_;
 
   BookView shown_book_;
   std::deque<PublicTrade> trades_;

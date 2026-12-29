@@ -31,6 +31,9 @@ struct MatchRate {
   /// False when the book has been rebuilt since: the numbers describe a book that is gone,
   /// and say nothing about the one on screen.
   bool of_current_book = true;
+  /// The update ID both books were at. The local one is usually compared as it was a few
+  /// diffs ago, so this can be lower than the update ID of the book on screen.
+  std::uint64_t update_id = 0;
 };
 
 struct FeedView {

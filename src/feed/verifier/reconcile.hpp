@@ -15,7 +15,9 @@
 // ---------------------------------------------------------------------------------------
 // Same update ID or no comparison. A snapshot at update ID 1000 and a local book at 1003
 // differ by three updates that nobody did anything wrong about. reconcile() compares only
-// when the two IDs are equal and otherwise returns Misaligned with no numbers in it.
+// when the two IDs are equal and otherwise returns Misaligned with no numbers in it. The
+// local book need not be the current one: the driver keeps the last few states and passes in
+// the one at the snapshot's update ID.
 //
 // The window. On each side, the comparison covers the prices from the touch down to the
 // reference's Nth level, N being `compare_levels` (or its last level, if it has fewer).
@@ -94,7 +96,8 @@ struct ReconcileReport {
   bool passed = false;
 };
 
-/// Compares `local` (the whole local book) with `reference` by the rules above.
+/// Compares `local` (a whole local book, not only its top levels) with `reference` by the rules
+/// above.
 [[nodiscard]] ReconcileReport reconcile(const BookView& local, const DepthSnapshot& reference,
                                         const ReconcileOptions& options);
 
@@ -108,13 +111,14 @@ enum class AlignmentDecision : std::uint8_t {
   CompareNow,
   /// Keep the reference and ask again after the next diff has been applied.
   Wait,
-  /// Give up on this reference; it cannot be lined up with the book.
+  /// The book will not reach this update ID any more.
   Discard,
 };
 
 /// Decides how a reference snapshot at `reference_update_id` is lined up with a local book at
-/// `local_update_id`. The driver calls this when a reference arrives and again after each
-/// applied diff while the answer is Wait.
+/// `local_update_id`. The driver first looks for the reference's update ID among the recent
+/// states it keeps of the book, the current one included, and calls this only when it is not
+/// there: when a reference arrives, and again after each applied diff while the answer is Wait.
 ///
 ///   - equal IDs: CompareNow;
 ///   - the reference is ahead of the book: Wait, since the next diffs may bring the book to
@@ -122,9 +126,10 @@ enum class AlignmentDecision : std::uint8_t {
 ///   - the reference is behind the book: Discard, since the book never goes back.
 ///
 /// The cost: depth diffs arrive in batches, so the local book only ever exists at the update
-/// IDs where a batch ends. A reference that is behind on arrival, or whose ID falls inside a
-/// batch (the book steps over it, and the answer turns from Wait to Discard), is counted as
-/// misaligned and not compared. The book then goes unchecked until a later reference lines up.
+/// IDs where a batch ends. A reference whose ID falls inside a batch (the book steps over it,
+/// and the answer turns from Wait to Discard), or that is older than the states the driver
+/// keeps, is counted as misaligned and not compared. The book then goes unchecked until a
+/// later reference lines up.
 ///
 /// The tests specify the equal case only. The rest was chosen when this was written; the
 /// alternatives are in docs/DESIGN.md, "Open questions for the feed", item 1.

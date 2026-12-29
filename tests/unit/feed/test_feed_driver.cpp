@@ -19,6 +19,7 @@
 #include "feed/verifier/history.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -26,6 +27,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 
 using fauxchange::Timestamp;
@@ -123,6 +125,17 @@ struct SyncedDriver {
 
   Timestamp reconcile_due() const { return synced_at + std::chrono::seconds(10); }
 };
+
+// A diff made by hand that takes a book from update `id - 1` to `id`.
+DepthDiff diff_to(std::uint64_t id, Levels bids, Levels asks) {
+  DepthDiff diff;
+  diff.symbol = "TESTUSDT";
+  diff.first_update_id = id;
+  diff.final_update_id = id;
+  diff.bids = std::move(bids);
+  diff.asks = std::move(asks);
+  return diff;
+}
 
 }  // namespace
 
@@ -503,6 +516,44 @@ TEST_CASE("driver: sync snapshots that keep failing are asked for less and less 
   }
 }
 
+TEST_CASE("driver: snapshots that break an invariant are asked for less and less often",
+          "[feed_driver][feedspec]") {
+  // A snapshot can be joined to the stream and still make a book that is plainly wrong. The
+  // next one may be no better, so this waits as a failed request does: 1 s, 2 s, 4 s, ...
+  FeedDriver driver(test_config(), "TESTUSDT");
+  static_cast<void>(driver.on_connected(kStart));
+  Timestamp now = kStart;
+  std::uint64_t id = 500;
+  SnapshotRequest request = only_request(driver.on_diff(diff_to(id, {}, {}), now));
+
+  const auto break_and_expect_retry_after = [&](std::chrono::seconds wait) {
+    CAPTURE(wait.count());
+    const DepthSnapshot crossed{id, {level("101.00", "1.0")}, {level("100.00", "1.0")}};
+    CHECK(driver.on_snapshot(request.id, crossed, now).snapshot_requests.empty());
+    CHECK_FALSE(driver.view(10, now).trustworthy);
+    CHECK(driver.view(10, now).notice == "crossed book");
+    // The stream goes on, so there is a diff to join a snapshot to; only the wait holds the
+    // request back.
+    CHECK(driver.on_diff(diff_to(++id, {}, {}), now).snapshot_requests.empty());
+    CHECK(driver.on_tick(now + (wait - std::chrono::milliseconds(1))).snapshot_requests.empty());
+    now = now + wait;
+    request = only_request(driver.on_tick(now));
+    CHECK(request.purpose == SnapshotPurpose::Sync);
+  };
+
+  break_and_expect_retry_after(std::chrono::seconds(1));
+  break_and_expect_retry_after(std::chrono::seconds(2));
+  break_and_expect_retry_after(std::chrono::seconds(4));
+
+  // A snapshot that makes a good book starts the count again.
+  const DepthSnapshot good{id, {level("100.00", "1.0")}, {level("101.00", "1.0")}};
+  static_cast<void>(driver.on_snapshot(request.id, good, now));
+  REQUIRE(driver.view(10, now).trustworthy);
+  id += 5;  // a gap
+  request = only_request(driver.on_diff(diff_to(id, {}, {}), now));
+  break_and_expect_retry_after(std::chrono::seconds(1));
+}
+
 // ---------------------------------------------------------------------------------------
 // Losing trust and getting it back
 // ---------------------------------------------------------------------------------------
@@ -837,6 +888,206 @@ TEST_CASE("driver: a reference at another update ID is not a verdict on the book
   CHECK_FALSE(view.match.has_value());
   CHECK(view.reconciles_compared == 0);
   CHECK(view.desync_total == 0);
+}
+
+TEST_CASE("driver: a reference the book has moved past is compared with the book as it was",
+          "[feed_driver][feedspec]") {
+  // By the time the REST answer arrives the stream has usually delivered a few more diffs.
+  // Each of these changes the best bid, so the reference matches the book at 113 and no
+  // later state of it.
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  DepthSnapshot reference = synced.matching_reference();
+  REQUIRE(reference.last_update_id == 113);
+
+  const std::uint64_t behind = GENERATE(std::uint64_t{1}, std::uint64_t{3});
+  CAPTURE(behind);
+  const std::uint64_t book_at = 113 + behind;
+  for (std::uint64_t id = 114; id <= book_at; ++id) {
+    const char* quantity = id % 2 == 0 ? "0.8" : "0.9";
+    static_cast<void>(driver.on_diff(diff_to(id, {level("99.50", quantity)}, {}), at));
+  }
+
+  SECTION("when it matches, the check passes") {
+    static_cast<void>(driver.on_snapshot(request.id, reference, at));
+
+    const FeedView view = driver.view(10, at);
+    REQUIRE(view.match.has_value());
+    CHECK(view.match->passed);
+    CHECK(view.match->bid_percent == 100);
+    CHECK(view.match->ask_percent == 100);
+    CHECK(view.match->update_id == 113);  // what was compared, not what is on screen
+    CHECK(view.match->of_current_book);
+    CHECK(view.reconciles_compared == 1);
+    CHECK(view.reconciles_misaligned == 0);
+    CHECK(view.trustworthy);
+    CHECK(view.book.update_id == book_at);
+    CHECK(view.book.bids.front() == level("99.50", "0.8"));
+  }
+  SECTION("when it disagrees, the current book is wrong as well") {
+    reference.bids.front().quantity = *fauxchange::Quantity::parse("9.9");
+
+    static_cast<void>(driver.on_snapshot(request.id, reference, at));
+
+    const FeedView view = driver.view(10, at);
+    CHECK(view.state == SyncState::Resyncing);
+    CHECK_FALSE(view.trustworthy);
+    CHECK(view.desync_total == 1);
+    REQUIRE(view.last_desync.has_value());
+    CHECK(view.last_desync->cause == DesyncCause::ReconcileFailed);
+    REQUIRE(view.match.has_value());
+    CHECK_FALSE(view.match->passed);
+    CHECK(view.match->update_id == 113);
+    // The resync is real: the next diff asks for a new snapshot.
+    CHECK(only_request(driver.on_diff(diff_to(book_at + 1, {}, {}), at)).purpose ==
+          SnapshotPurpose::Sync);
+  }
+}
+
+TEST_CASE("driver: a reference older than the states kept is misaligned",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  const DepthSnapshot reference = synced.matching_reference();
+
+  // The current state is one of those kept, so 113 is the oldest of them after this.
+  std::uint64_t id = reference.last_update_id;
+  for (std::size_t i = 1; i < FeedDriver::kRecentBooks; ++i)
+    static_cast<void>(driver.on_diff(diff_to(++id, {level("99.50", "0.8")}, {}), at));
+
+  SECTION("the oldest state kept is still compared") {
+    static_cast<void>(driver.on_snapshot(request.id, reference, at));
+    CHECK(driver.view(10, at).reconciles_compared == 1);
+    CHECK(driver.view(10, at).reconciles_misaligned == 0);
+  }
+  SECTION("one diff more and it is gone") {
+    static_cast<void>(driver.on_diff(diff_to(++id, {level("99.50", "0.8")}, {}), at));
+    static_cast<void>(driver.on_snapshot(request.id, reference, at));
+    const FeedView view = driver.view(10, at);
+    CHECK(view.reconciles_compared == 0);
+    CHECK(view.reconciles_misaligned == 1);
+    CHECK_FALSE(view.match.has_value());
+    CHECK(view.trustworthy);
+  }
+}
+
+TEST_CASE("driver: a reference is never compared with a book from before a resync",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const DepthSnapshot old_reference = synced.matching_reference();  // at 113
+  const Fixture later = fixture("synthetic/gap.jsonl");
+  const Timestamp at = synced.synced_at;
+
+  SECTION("after a gap") {}
+  SECTION("after a requested resync") {
+    static_cast<void>(driver.request_resync(at));
+  }
+  SECTION("after a lost connection") {
+    static_cast<void>(driver.on_disconnected(at, "reset"));
+    static_cast<void>(driver.on_connected(at));
+  }
+  // [407,408]: a gap for a book still at 113, the first buffered diff for the other two.
+  const SnapshotRequest resync = only_request(driver.on_diff(diff_at(later, 3), at));
+  static_cast<void>(driver.on_diff(diff_at(later, 4), at));
+  static_cast<void>(driver.on_snapshot(resync.id, snapshot_at(later, 5), at));
+  REQUIRE(driver.view(10, at).trustworthy);
+  const DepthSnapshot new_reference = synced.matching_reference();
+  REQUIRE(new_reference.last_update_id == 410);
+
+  // The old book at 113 would match this one in full.
+  const Timestamp first_check = synced.reconcile_due();
+  const SnapshotRequest first = only_request(driver.on_tick(first_check));
+  static_cast<void>(driver.on_snapshot(first.id, old_reference, first_check));
+  FeedView view = driver.view(10, first_check);
+  CHECK(view.reconciles_compared == 0);
+  CHECK(view.reconciles_misaligned == 1);
+  CHECK_FALSE(view.match.has_value());
+  CHECK(view.trustworthy);
+
+  // The states kept since the resync are used as usual.
+  const Timestamp second_check = first_check + std::chrono::seconds(10);
+  static_cast<void>(driver.on_diff(diff_to(411, {level("20.50", "7.0")}, {}), second_check));
+  const SnapshotRequest second = only_request(driver.on_tick(second_check));
+  static_cast<void>(driver.on_snapshot(second.id, new_reference, second_check));
+  view = driver.view(10, second_check);
+  CHECK(view.reconciles_compared == 1);
+  REQUIRE(view.match.has_value());
+  CHECK(view.match->update_id == 410);
+  CHECK(view.match->passed);
+}
+
+TEST_CASE("driver: a ghost found in a past state is pruned from the current book",
+          "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  // At 113 the exchange no longer had the bid at 98.00 or the ask at 102.00.
+  DepthSnapshot reference = synced.matching_reference();
+  reference.bids.erase(reference.bids.begin() + 1);
+  reference.asks.erase(reference.asks.begin() + 1);
+  REQUIRE(reference.bids == Levels{level("99.50", "0.7"), level("97.00", "2.0")});
+  REQUIRE(reference.asks == Levels{level("100.50", "0.3"), level("103.00", "6.0")});
+
+  // Neither ghost is named by the diffs since. The delete of an ask at 98.00 is about the
+  // other side of the book, and the best bid goes away.
+  static_cast<void>(driver.on_diff(diff_to(114, {level("99.50", "0")}, {level("98.00", "0")}), at));
+  static_cast<void>(driver.on_diff(diff_to(115, {level("96.00", "1.0")}, {}), at));
+  static_cast<void>(driver.on_snapshot(request.id, reference, at));
+
+  FeedView view = driver.view(10, at);
+  REQUIRE(view.match.has_value());
+  CHECK(view.match->passed);
+  CHECK(view.trustworthy);
+  CHECK(view.book.update_id == 115);
+  CHECK(view.book.bids == Levels{level("97.00", "2.0"), level("96.00", "1.0")});
+  CHECK(view.book.asks == Levels{level("100.50", "0.3"), level("103.00", "6.0")});
+
+  // The states in between were cleaned too. At 114 the ghost at 98.00 would have been the
+  // best bid, inside the compared window, and would have failed this comparison.
+  const Timestamp next_check = at + std::chrono::seconds(10);
+  const SnapshotRequest next = only_request(driver.on_tick(next_check));
+  const DepthSnapshot at_114{114, {level("97.00", "2.0")}, reference.asks};
+  static_cast<void>(driver.on_snapshot(next.id, at_114, next_check));
+  view = driver.view(10, next_check);
+  CHECK(view.reconciles_compared == 2);
+  CHECK(view.match->update_id == 114);
+  CHECK(view.match->passed);
+  CHECK(view.trustworthy);
+}
+
+TEST_CASE("driver: a ghost the exchange has set again since is kept", "[feed_driver][feedspec]") {
+  SyncedDriver synced;
+  FeedDriver& driver = synced.driver;
+  const Timestamp at = synced.reconcile_due();
+  const SnapshotRequest request = synced.reference_request();
+  DepthSnapshot reference = synced.matching_reference();
+  reference.bids.erase(reference.bids.begin() + 1);  // no bid at 98.00 at update 113
+
+  // Any diff that names the level is newer than the reference, whatever quantity it sets.
+  const char* quantity = "";
+  SECTION("to another quantity") {
+    quantity = "4.0";
+  }
+  SECTION("to the quantity the ghost had") {
+    quantity = "5.0";
+  }
+  static_cast<void>(driver.on_diff(diff_to(114, {level("98.00", quantity)}, {}), at));
+  static_cast<void>(driver.on_diff(diff_to(115, {}, {level("104.00", "1.0")}), at));
+  static_cast<void>(driver.on_snapshot(request.id, reference, at));
+
+  const FeedView view = driver.view(10, at);
+  REQUIRE(view.match.has_value());
+  CHECK(view.match->passed);
+  CHECK(view.match->update_id == 113);
+  CHECK(view.trustworthy);
+  CHECK(view.book.bids ==
+        Levels{level("99.50", "0.7"), level("98.00", quantity), level("97.00", "2.0")});
 }
 
 // ---------------------------------------------------------------------------------------
