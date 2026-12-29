@@ -168,6 +168,7 @@ class FeedDriver {
 
   void lose_trust(SyncEvent event, DesyncCause cause, Timestamp at);
   void distrust_stream(DesyncCause cause, Timestamp at);
+  [[nodiscard]] bool frozen_and_unproven(Timestamp now) const;
   void start_over();
   void forget_old_book();
   void remember_book();
@@ -215,6 +216,11 @@ class FeedDriver {
   /// A reference snapshot that align() said to hold on to. The next check is put off until one
   /// interval after it arrived, so the stream always has that long to catch up with it.
   std::optional<DepthSnapshot> waiting_reference_;
+  /// When a diff last changed the book, or the book was built. Unlike last_message_at_, trades
+  /// do not count.
+  Timestamp last_applied_at_;
+  /// The latest reference request failed. An answer clears it, whatever it says about the book.
+  bool check_unanswered_ = false;
   /// Checks since the last comparison, or since the last sync, that could not be lined up.
   int misaligned_in_a_row_ = 0;
 

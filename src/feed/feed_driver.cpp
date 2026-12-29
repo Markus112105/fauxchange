@@ -63,6 +63,16 @@ void FeedDriver::distrust_stream(DesyncCause cause, Timestamp at) {
   resync_later(at);
 }
 
+// Whether the book has stood still for as long as a stalled stream may, with no way to tell a
+// quiet market from depth updates that have stopped. A reference snapshot would tell; here the
+// latest one never came, or it is due and may not be asked for because the exchange wants a
+// pause in requests.
+bool FeedDriver::frozen_and_unproven(Timestamp now) const {
+  const bool check_held_back = now >= next_reconcile_at_ && now < rest_blocked_until_;
+  return (check_unanswered_ || check_held_back) &&
+         is_stalled(last_applied_at_, now, invariant_limits_);
+}
+
 // Throws the book away and begins the documented procedure again from step 2. When the next
 // snapshot may be asked for is the caller's to say.
 void FeedDriver::start_over() {
@@ -250,6 +260,7 @@ DriverActions FeedDriver::on_diff(const DepthDiff& diff, Timestamp received_at) 
     case DiffOutcome::Stale:
       break;
     case DiffOutcome::Applied:
+      last_applied_at_ = received_at;
       remember_book();
       record_state(diff);
       if (breaks_invariant(received_at)) resync_later(received_at);
@@ -293,6 +304,8 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
         notice_.clear();
         match_is_current_ = false;  // a new book: the last comparison was of the old one
         misaligned_in_a_row_ = 0;
+        check_unanswered_ = false;
+        last_applied_at_ = at;
         next_reconcile_at_ = at + config_.reconcile.interval;
         remember_book();
         record_state(DepthDiff{});
@@ -310,6 +323,7 @@ DriverActions FeedDriver::on_snapshot(std::uint64_t request_id, const DepthSnaps
     }
   } else if (reference_request_ == request_id) {
     reference_request_.reset();
+    check_unanswered_ = false;
     if (book_.synced()) consider_reference(snapshot, at);
   }
   // Anything else answers a request that was given up on.
@@ -330,6 +344,7 @@ DriverActions FeedDriver::on_snapshot_failed(std::uint64_t request_id, std::stri
     notice_ = "snapshot request failed: " + std::string(error);
   } else if (reference_request_ == request_id) {
     reference_request_.reset();
+    check_unanswered_ = true;
     notice_ = "reconcile request failed: " + std::string(error);
   }
   return {};
@@ -359,6 +374,11 @@ DriverActions FeedDriver::on_tick(Timestamp now) {
   if (machine_.trustworthy() && misaligned_in_a_row_ >= kMaxMisalignedInARow) {
     distrust_stream(DesyncCause::ChecksMisaligned, now);
     actions.reconnect_reason = "checks not aligned with the book";
+    return actions;
+  }
+  if (machine_.trustworthy() && frozen_and_unproven(now)) {
+    distrust_stream(DesyncCause::StalledStream, now);
+    actions.reconnect_reason = "no depth updates and no answer to checks";
     return actions;
   }
 

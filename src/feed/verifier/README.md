@@ -51,9 +51,17 @@ exchange. Each is explained where it is declared, and changing one means changin
 
 `src/feed/feed_driver.cpp` is outside this directory, and it holds some policy that could be
 argued to belong here: ghost levels are erased only after a reconciliation that passed; one
-desync is recorded per loss of trust; a reference that never lines up is counted as
-misaligned when the next one is due; and the stall check counts depth diffs and trades but
-not pings. The driver also keeps the last 32 states of the book, and compares a reference
+desync is recorded per loss of trust; and the stall check counts depth diffs and trades but
+not pings. It also decides when a book that has not been compared is given up on:
+
+- a reference still ahead of the book one check interval after it arrived is counted as
+  misaligned and ends the trust, as a stalled stream;
+- three misaligned checks in a row end it, with a cause of their own;
+- a book that no diff has changed for `invariants.stall_seconds` is given up on, as a stalled
+  stream, if the latest check failed or is due and held back by a pause in requests.
+
+Each of these replaces the connection. Resyncs then wait longer each time until a check has
+passed. The driver also keeps the last 32 states of the book, and compares a reference
 that arrives late with the state at the reference's own update ID; `align()` is given two
 update IDs and never sees those states. Open questions 1, 5 and 10 in `docs/DESIGN.md` cover
 these. Say the word and the interface changes.
