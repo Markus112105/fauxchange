@@ -10,11 +10,12 @@ live. Today it replays a recording; live mode is not finished.
 > or connected to Binance, Binance.US, or any other exchange. It reads public market data
 > only: no account, no API key, no orders, no real funds.
 
-<!-- SCREENSHOT PLACEHOLDER
-     Put a screenshot of the viewer here once live mode works, for example:
-       ![The viewer following BTCUSDT](docs/img/viewer.png)
-     A picture taken in DEMO mode must say so in its caption. -->
-*Screenshot to come.*
+![The viewer in DEMO mode: order book ladder on the left, trades on the right](docs/img/viewer-demo.png)
+
+*DEMO mode, not live: a recorded BTCUSDT session replayed through a placeholder book. The
+SYNCED label is scripted, and nothing here has been verified against the exchange.*
+
+<!-- Replace with a live-mode picture once live mode works. -->
 
 ## Status
 
