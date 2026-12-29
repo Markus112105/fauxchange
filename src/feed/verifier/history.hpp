@@ -3,14 +3,15 @@
 // A rolling record of how verification has gone: the recent match rates, the recent desync
 // events, and lifetime totals. The viewer's status bar is drawn from it.
 //
-// OWNER-WRITTEN. The bodies in history.cpp are placeholders that throw NotImplemented. The
-// behavior is specified by tests/unit/feed/test_verifier_history.cpp.
+// Written by a coding agent at the project owner's request on 2026-12-29. The owner may
+// rewrite it. The behavior is specified by tests/unit/feed/test_verifier_history.cpp.
 
 #include "common/clock.hpp"
 #include "feed/verifier/reconcile.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -89,10 +90,18 @@ class VerifierHistory {
   [[nodiscard]] std::uint64_t compared_total() const;
   [[nodiscard]] std::uint64_t misaligned_total() const;
   [[nodiscard]] std::uint64_t desync_total() const;
+  /// Every ghost listed by a comparison, whether or not that comparison passed.
   [[nodiscard]] std::uint64_t ghosts_total() const;
 
  private:
-  // The owner adds the data members in Phase V.
+  std::size_t capacity_;
+  // Oldest at the front, so that is where entries roll off.
+  std::deque<MatchSample> samples_;
+  std::deque<DesyncEvent> desyncs_;
+  std::uint64_t compared_total_ = 0;
+  std::uint64_t misaligned_total_ = 0;
+  std::uint64_t desync_total_ = 0;
+  std::uint64_t ghosts_total_ = 0;
 };
 
 }  // namespace fauxchange::feed
