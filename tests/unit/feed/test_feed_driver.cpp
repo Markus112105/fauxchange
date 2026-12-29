@@ -1,11 +1,10 @@
 // Tests for FeedDriver (src/feed/feed_driver.hpp), the glue that drives BookSync and the
 // verifier from what the feed clients deliver.
 //
-// The driver is not owner-written, but it cannot do anything without the owner-written
-// pieces, so these tests fail with a TODO(phase-V) message until Phase V is implemented.
-// They carry the [feedspec] tag for that reason. Once BookSync and the verifier pass their
-// own tests, these show that the pieces work together: no I/O is involved, only fixture
-// files and a clock the test moves by hand.
+// The driver cannot do anything without BookSync and the verifier, so most of these tests
+// carry the [feedspec] tag too. BookSync and the verifier have tests of their own; these show
+// that the pieces work together: no I/O is involved, only fixture files and a clock the test
+// moves by hand.
 
 #include "common/clock.hpp"
 #include "feed/feed_config.hpp"
@@ -285,7 +284,7 @@ TEST_CASE("driver: a rate-limited answer keeps it away from the REST API",
 
 TEST_CASE("driver pacing: handing it on needs none of the owner-written code", "[pacing]") {
   // pacing(), inherit() and block_rest_until() touch only the driver's own bookkeeping, so
-  // this much can run today, unlike the tests tagged [feed_driver].
+  // this test is not tagged [feedspec].
   FeedDriver first(test_config(), "TESTUSDT");
   CHECK(first.pacing().rest_blocked_until == Timestamp{});
   CHECK(first.pacing().next_sync_request_at == Timestamp{});

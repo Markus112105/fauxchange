@@ -4,16 +4,17 @@
 // TEMPORARY. DEMO MODE ONLY. DELETE THIS WHEN PHASE V IS DONE.
 // ============================================================================================
 //
-// PlaceholderBook exists so the viewer has something to draw before the real book exists.
-// It is not a book-sync implementation and must never become one:
+// PlaceholderBook was written so the viewer had something to draw before the real book
+// existed. DEMO mode still runs on it. It is not a book-sync implementation and must never
+// become one:
 //
 //   - It ignores update IDs completely. No buffering, no gap detection, no resync.
 //   - It is never verified against anything.
 //   - Its book is therefore wrong in small ways. With the recorded fixture it drops the
 //     diff that straddles the first snapshot, which the documented procedure would apply.
 //
-// The real thing is BookSync in src/feed/book_sync, which the project owner writes. Nothing
-// outside src/viewer/demo may include this file, and live mode never touches it.
+// The real thing is BookSync in src/feed/book_sync, which live mode uses. Nothing outside
+// src/viewer/demo may include this file, and live mode never touches it.
 
 #include "common/fixed_point.hpp"
 #include "feed/types.hpp"

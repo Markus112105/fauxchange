@@ -1,5 +1,5 @@
-// SPECIFICATION for BookSync (src/feed/book_sync). These tests fail until the project owner
-// implements it in Phase V; each one fails with a TODO(phase-V) message until then.
+// SPECIFICATION for BookSync (src/feed/book_sync). The implementation was written by a
+// coding agent at the owner's request; these tests must pass, for it and for any rewrite.
 //
 // Every test replays a fixture file from tests/fixtures. The synthetic ones are small enough
 // to read: open the file next to the test, and the comments in it say what each record is

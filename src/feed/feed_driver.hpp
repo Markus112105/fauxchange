@@ -1,6 +1,6 @@
 #pragma once
 
-// FeedDriver: the glue between the feed clients and the owner-written book logic.
+// FeedDriver: the glue between the feed clients and the book logic.
 //
 // It is given what happened (a diff arrived, a snapshot arrived, the connection dropped,
 // time passed) and decides what to do next, by calling BookSync and the verifier and acting
@@ -170,7 +170,7 @@ class FeedDriver {
   const ReconcileOptions reconcile_options_;
   const InvariantLimits invariant_limits_;
 
-  // Owner-written pieces.
+  // The book logic: src/feed/book_sync and src/feed/verifier.
   BookSync book_;
   SyncStateMachine machine_;
   VerifierHistory history_;

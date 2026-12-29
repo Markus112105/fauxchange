@@ -6,8 +6,9 @@
 
 namespace fauxchange::feed {
 
-/// Thrown by every book-sync and verifier function that has not been written yet. The message
-/// is what the unit tests and the viewer print, so it says what is missing and who writes it.
+/// For a book-sync or verifier function that has no body. Nothing throws it since 2026-12-29,
+/// when a coding agent wrote them all at the owner's request; LiveFeed::missing_owner_code()
+/// still catches it.
 class NotImplemented : public std::logic_error {
  public:
   explicit NotImplemented(std::string_view function)

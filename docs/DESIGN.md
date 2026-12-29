@@ -487,10 +487,9 @@ the owner's to change; each is marked **Answered** below. The rest are for the o
    every 221 ms at the median) all eleven reference snapshots arrived with a `lastUpdateId`
    equal to the final update ID of the last diff already received. A busy market may look
    nothing like that.
-   A limit of the interface as it stands: `align()` is given the two update IDs and nothing
-   else, and the driver always compares the reference with the book as it is now. The
-   option of keeping recent book states does not fit through that. Choosing it means
-   changing the driver and the interface, not only writing `align()`.
+   `align()` is given the two update IDs and nothing else, so it cannot reach past book
+   states itself. Keeping them is the driver's part, which looks among them before it asks
+   `align()`.
 
    **Answered (2026-12-29): keep recent book states.** `FeedDriver` remembers the last few
    dozen states and compares a reference with the one at exactly its update ID. `align()`
