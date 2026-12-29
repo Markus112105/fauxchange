@@ -3,10 +3,8 @@
 // BookSync: a local copy of one symbol's order book, kept in step with the exchange from a
 // depth snapshot plus the depth diff stream.
 //
-// OWNER-WRITTEN. The bodies in book_sync.cpp are placeholders that throw NotImplemented. The
-// project owner implements them in Phase V; see CLAUDE.md and docs/PLAN.md. The behavior is
-// specified by tests/unit/feed/test_book_sync.cpp, which replays the fixture files in
-// tests/fixtures.
+// The behavior is specified by tests/unit/feed/test_book_sync.cpp, which replays the
+// fixture files in tests/fixtures.
 //
 // ---------------------------------------------------------------------------------------
 // The procedure this class implements
@@ -56,8 +54,9 @@
 // tests; see docs/DESIGN.md, "Open questions for the feed", and
 // docs/COMPATIBILITY.md#unverified:
 //   - a diff whose u equals the book's update ID exactly (the text says "less than" in one
-//     place and "<=" in another);
-//   - a snapshot whose lastUpdateId is exactly one less than the first buffered U.
+//     place and "<=" in another). Here it is Stale: it has nothing the book lacks;
+//   - a snapshot whose lastUpdateId is exactly one less than the first buffered U. Here it is
+//     TooOld, as step 4 is written, although the diff would follow on from it.
 //
 // One thing the tests do take a side on: a diff that overlaps the book's update ID and runs
 // past it is applied, as the text above says. The copy of these docs on the exchange's
@@ -70,17 +69,21 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
+#include <vector>
 
 namespace fauxchange::feed {
 
 /// What on_diff() did with one depth diff.
 enum class DiffOutcome : std::uint8_t {
-  /// There is no book yet. The diff was kept for when a snapshot arrives.
+  /// There is no book yet. The diff was kept for when a snapshot arrives. This is the answer
+  /// even if updates are missing between it and the diff before; on_snapshot() finds that.
   Buffered,
   /// The diff followed on from the book's update ID and was applied.
   Applied,
-  /// The diff ends before the book's update ID. It was ignored and nothing changed.
+  /// The diff ends at or before the book's update ID. It was ignored and nothing changed.
   Stale,
   /// The diff starts after the book's update ID + 1, so events were missed. The book has
   /// been discarded and the procedure has restarted, with this diff as its first buffered
@@ -109,7 +112,11 @@ class BookSync {
   ///
   /// The driver only calls this while wants_snapshot() is true, and calls reset() first when
   /// it wants to rebuild a book that is already synced. What a snapshot does to a synced
-  /// book, or to one with nothing buffered, is therefore not specified by the tests.
+  /// book, or to one with nothing buffered, is therefore not specified by the tests. In both
+  /// cases nothing is buffered, and this implementation starts afresh: the snapshot replaces
+  /// whatever book there was.
+  ///
+  /// After TooOld there is no book. Diffs that a newer snapshot could still need are kept.
   SnapshotOutcome on_snapshot(const DepthSnapshot& snapshot);
 
   /// Discards the book and every buffered diff, as if newly constructed. The driver calls
@@ -144,7 +151,26 @@ class BookSync {
   [[nodiscard]] BookView view() const;
 
  private:
-  // The owner adds the data members in Phase V.
+  /// The book already includes everything in `diff`.
+  [[nodiscard]] bool already_covered(const DepthDiff& diff) const;
+  /// Updates are missing between the book and the start of `diff`.
+  [[nodiscard]] bool leaves_hole(const DepthDiff& diff) const;
+  /// Writes `diff` into the book. The caller has checked that it follows on.
+  void apply(const DepthDiff& diff);
+  void set_levels(const std::vector<BookLevel>& bids, const std::vector<BookLevel>& asks);
+  /// Forgets the book but not the buffered diffs.
+  void discard_book();
+
+  // There is either a book or a buffer, never both: while synced_, buffered_ is empty; while
+  // not, the sides are empty and update_id_ is 0.
+  bool synced_ = false;
+  std::uint64_t update_id_ = 0;
+  // Ordered best first, so begin() is the best level of each side.
+  std::map<Price, Quantity, std::greater<>> bids_;
+  std::map<Price, Quantity> asks_;
+  // Diffs waiting for a snapshot, in the order received. Not bounded: it grows until a
+  // snapshot arrives or the caller resets.
+  std::vector<DepthDiff> buffered_;
 };
 
 }  // namespace fauxchange::feed

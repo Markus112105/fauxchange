@@ -48,7 +48,7 @@ std::vector<engine::Order> seed_orders(std::uint64_t seed, std::size_t symbol_in
   orders.reserve(values.nb + values.na);
 
   // Orders are numbered 1, 2, ... in the sequence they are added, separately for each book.
-  // Every order has an account of its own (the owner's decision: design, section 9, OQ-3).
+  // Every order has an account of its own (design, section 9, OQ-3).
   engine::OrderId n = 0;
   const auto append = [&](engine::Side side, const SeedLevel& level) {
     ++n;

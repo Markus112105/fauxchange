@@ -1,5 +1,4 @@
-// SPECIFICATION for BookSync (src/feed/book_sync). These tests fail until the project owner
-// implements it in Phase V; each one fails with a TODO(phase-V) message until then.
+// SPECIFICATION for BookSync (src/feed/book_sync). These tests must pass.
 //
 // Every test replays a fixture file from tests/fixtures. The synthetic ones are small enough
 // to read: open the file next to the test, and the comments in it say what each record is
@@ -244,6 +243,25 @@ TEST_CASE("book sync: a snapshot that leaves one update unaccounted for is refus
   CHECK(book.update_id() == 802);
   CHECK(book.view().bids == Levels{level("70.00", "1.0"), level("69.00", "1.0")});
   CHECK(book.view().asks == Levels{level("71.00", "1.0")});
+}
+
+TEST_CASE("book sync: a snapshot one below the first buffered U is refused, as step 4 says",
+          "[book_sync][feedspec]") {
+  // No update is missing here: 200 is followed directly by the buffered [201,203]. Step 4 as
+  // written still asks for another snapshot, and that is what is done.
+  const Fixture source = fixture("synthetic/snapshot_too_old.jsonl");
+  BookSync book;
+  replay(book, source, 0, 1);  // buffered: [201,203] and [204,205]
+  DepthSnapshot snapshot = snapshot_at(source, 2);
+
+  snapshot.last_update_id = 200;
+  CHECK(book.on_snapshot(snapshot) == SnapshotOutcome::TooOld);
+  CHECK_FALSE(book.synced());
+  CHECK(book.wants_snapshot());
+
+  snapshot.last_update_id = 201;
+  CHECK(book.on_snapshot(snapshot) == SnapshotOutcome::Synced);
+  CHECK(book.update_id() == 205);
 }
 
 TEST_CASE("book sync: a hole among the buffered diffs is not bridged by a snapshot",

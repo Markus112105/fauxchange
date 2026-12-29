@@ -12,7 +12,7 @@
 //
 // STATUS: skeleton. The harness is complete, but the engine is not: until Phase 1 is
 // implemented it reports that and exits with status 1. The workload (order mix, book depth,
-// cancels) is a starting point for the project owner to tune.
+// cancels) is a starting point, open to tuning.
 
 #include "engine/not_implemented.hpp"
 #include "engine/order_book.hpp"

@@ -22,7 +22,7 @@ API changes, re-check and update the date.
 | Status | Meaning |
 |---|---|
 | working | Implemented and covered by a test with a real client library |
-| waiting | Implemented, but it needs owner-written code that does not exist yet, so the behavior cannot be observed |
+| waiting | Implemented, but it needs engine code that does not exist yet, so the behavior cannot be observed |
 | planned | On the roadmap, not implemented |
 
 Anything not listed is out of scope: margin, futures, `/sapi`, order lists (OCO/OTO), SBE,
@@ -60,7 +60,7 @@ service that day.
 | Combined stream | `/stream?streams=<streamName1>/<streamName2>`; events arrive wrapped as `{"stream": "<streamName>", "data": <rawPayload>}`. Symbols in stream names are lower case. | `combined_stream_target`, `parse_stream_message` |
 | Depth diff stream | `<symbol>@depth@100ms` or `<symbol>@depth` (1000 ms). Fields `e` (`depthUpdate`), `E` event time, `s` symbol, `U` first update ID, `u` final update ID, `b` bids, `a` asks. | `depth_stream_name`, `parse.cpp` |
 | Trade stream | `<symbol>@trade`. Fields `e` (`trade`), `E` event time, `s` symbol, `t` trade ID, `p` price, `q` quantity, `T` trade time, `m` whether the buyer is the maker, `M` to be ignored. | `trade_stream_name`, `parse.cpp` |
-| Keeping a local book | The seven-step "Managing a Local Order Book" procedure and its update rule. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` (owner-written, not implemented yet) |
+| Keeping a local book | The seven-step "Managing a Local Order Book" procedure and its update rule. Quoted in full in `src/feed/book_sync/book_sync.hpp`. | `BookSync` |
 | Error body | `{"code": <int>, "msg": "<text>"}` | `parse_depth_snapshot` |
 
 The feed asks for one combined stream per symbol, carrying the depth diff stream and the
@@ -71,7 +71,7 @@ trade stream, and never sends a subscribe message: the streams are named in the 
 | Documented limit | What the feed does |
 |---|---|
 | Request weight of `GET /api/v3/depth` by `limit`: 1 to 100 costs 5, 101 to 500 costs 25, 501 to 1000 costs 50, 1001 to 5000 costs 250 | One `limit=5000` snapshot per sync (250). One `limit=1000` snapshot per reconcile interval: 50 every 10 seconds by default, 300 a minute. |
-| `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. A config with a shorter interval or a larger limit is not checked against it. |
+| `REQUEST_WEIGHT` limit of 6000 per minute | The defaults use about a twentieth of it. `reconcile.interval_seconds` below 5 is refused, which keeps the checks of a healthy book at 3000 a minute or less at any `snapshot_limit`. The combination is not checked further: with checks every 5 seconds, a fault that returns two or three times after every check that passed can exceed the limit for as long as it lasts, at the default `snapshot_limit` of 1000 as well (about 6100 in the worst simulated minute) and by more above it (DECISIONS.md, entry 85). |
 | HTTP 429 when a rate limit is broken, 418 when the address is banned; both carry `Retry-After` in seconds | No REST request is sent until `Retry-After` has passed, or for 60 seconds when the header is missing. The pause is kept when the viewer switches symbol. |
 | The server pings every 20 seconds and disconnects a client that sends no pong within a minute | Pongs are sent automatically. Pings are not taken as a sign of life: the stall check looks only at depth diffs and trades. |
 | A connection lasts at most 24 hours | The disconnect is handled like any other: reconnect with backoff, then a full resync. |
@@ -122,7 +122,7 @@ endpoint stays `UNVERIFIED`.
 | `GET /api/v3/ping` | none | 0 | working | Returns `{}` |
 | `GET /api/v3/time` | none | 0 | working | Returns `{"serverTime": <ms>}` |
 | `GET /api/v3/exchangeInfo` | none | 2 | planned | |
-| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28, written by a coding agent at the owner's request. The ccxt and python-binance tests of the endpoint pass against a seeded server: on 2026-12-28 on the development machine (macOS) and in CI on Ubuntu 26.04 and on macOS (run 52357856163), and CI runs them on every pull request and on every push to `main`. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
+| `GET /api/v3/depth` | none | 2 | working | Default limit 100, maximum 7500; a larger value is answered as 7500. Parameters `symbol` and `limit`; `symbolStatus` is ignored. Serves the books of the config key `seeded_books` only. Without that key it answers `-1112` for a configured symbol. With it, the server starts with its books filled: the code the endpoint waited for, `OrderBook::add()` for limit orders that rest without trading and `OrderBook::depth()`, exists since 2026-12-28. The ccxt and python-binance tests of the endpoint pass against a seeded server: on 2026-12-28 on the development machine (macOS) and in CI on Ubuntu 26.04 and on macOS (run 52357856163), and CI runs them on every pull request and on every push to `main`. What the endpoint does where the official docs settle nothing is still `UNVERIFIED`: items 14 to 31 under [Unverified](#unverified). Taken ahead of its phase (ticket 0001-depth). |
 | `GET /api/v3/trades` | none | 2 | planned | |
 | `GET /api/v3/ticker/bookTicker` | none | 2 | planned | |
 | `POST /api/v3/order` | TRADE | 2 | planned | LIMIT and MARKET; GTC, IOC, FOK |
@@ -265,14 +265,17 @@ From the feed (Phase V):
    connection actually closes. (`src/feed/parse.cpp`)
 8. **Whether a snapshot's `lastUpdateId` always falls on the last update ID of a diff
    event.** The docs do not say. In the one recorded session it did, twelve times out of
-   twelve. Reconciliation depends on the answer; see
-   [DESIGN.md](DESIGN.md#open-questions-for-the-feed). (`src/feed/verifier/reconcile.hpp`)
+   twelve, and in a 50-second capture on 2026-12-29 ten times out of ten. Reconciliation
+   depends on it: a reference that falls inside a diff cannot be compared and is counted as
+   misaligned. See [DESIGN.md](DESIGN.md#open-questions-for-the-feed).
+   (`src/feed/verifier/reconcile.hpp`)
 9. **Whether the exchange ever stops reporting a level without sending its removal.** This
    is the "ghost level" the verifier prunes. Neither documented nor observed: the recorded
    session contains none. (`src/feed/verifier/reconcile.hpp`)
 10. **Two boundary cases the documented procedure words inconsistently:** a diff whose `u`
     equals the book's update ID, and a snapshot whose `lastUpdateId` is exactly one less
-    than the first buffered `U`. Both are open questions in DESIGN.md. A third point: the
+    than the first buffered `U`. `BookSync` ignores the first as stale and refuses the
+    second as too old; the reasons are in DESIGN.md, questions 2 and 3. A third point: the
     site's procedure accepts a diff that overlaps the book's update ID, while the copy of
     the docs on the exchange's GitHub (last updated in 2024) requires each diff's `U` to
     equal the previous `u` + 1. The tests follow the site.
@@ -383,8 +386,8 @@ when it is written.
 
 The Testnet (`testnet.binance.vision`) returns HTTP 451 from the development machine, so
 that comparison could not be run there today. How that check gets done from a location the
-Testnet does not serve is the owner's decision; this project does not document ways around
-a regional block.
+Testnet does not serve is an open question; this project does not document ways around a
+regional block.
 
 ## Deliberate differences
 

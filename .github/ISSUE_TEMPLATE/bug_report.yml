@@ -7,7 +7,7 @@ body:
       value: |
         - **Security problem?** Do not open an issue. Report it privately as described in [SECURITY.md](https://github.com/Markus112105/fauxchange/blob/main/SECURITY.md).
         - **Never paste real API keys**, here or in logs. Issues are public.
-        - **Failing tests labeled `engine` or `feedspec` are not bugs.** They fail on purpose until the code they describe is written. A mistake in such a test is worth reporting.
+        - **Failing tests labeled `engine` are usually not bugs.** Most of them fail on purpose until the matching engine is written. A mistake in such a test is worth reporting, and so is any failing test without that label, `feedspec` included.
 
   - type: dropdown
     id: program

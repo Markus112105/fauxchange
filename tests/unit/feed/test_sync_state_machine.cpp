@@ -1,5 +1,4 @@
-// SPECIFICATION for SyncStateMachine (src/feed/verifier). These tests fail until the project
-// owner implements it in Phase V; each one fails with a TODO(phase-V) message until then.
+// SPECIFICATION for SyncStateMachine (src/feed/verifier). These tests must pass.
 //
 // The machine answers one question for every reader: can the book be trusted right now?
 

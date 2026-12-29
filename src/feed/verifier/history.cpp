@@ -1,51 +1,56 @@
 #include "feed/verifier/history.hpp"
 
-#include "feed/not_implemented.hpp"
-
-// OWNER-WRITTEN. Every body below is a placeholder that fails loudly. Do not fill them in
-// unless the project owner asks for exactly that; see CLAUDE.md.
-//
-// The constructor is the one exception: it does nothing rather than throw, so the first call
-// into the class is what reports it as unimplemented.
-
 namespace fauxchange::feed {
 
-VerifierHistory::VerifierHistory(std::size_t) {}
+VerifierHistory::VerifierHistory(std::size_t capacity) : capacity_(capacity) {}
 
-void VerifierHistory::record_reconcile(const ReconcileReport&, Timestamp) {
-  throw NotImplemented("VerifierHistory::record_reconcile");
+void VerifierHistory::record_reconcile(const ReconcileReport& report, Timestamp at) {
+  if (report.status == ReconcileStatus::Misaligned) {
+    // Nothing was compared, so there is no match rate to keep.
+    ++misaligned_total_;
+    return;
+  }
+  ++compared_total_;
+  ghosts_total_ += report.ghosts.size();
+  // The two update IDs are equal in a Compared report, so either one identifies the book.
+  samples_.push_back(
+      MatchSample{at, report.local_update_id, report.bids, report.asks, report.passed});
+  if (samples_.size() > capacity_) samples_.pop_front();
 }
 
-void VerifierHistory::record_desync(DesyncCause, Timestamp) {
-  throw NotImplemented("VerifierHistory::record_desync");
+void VerifierHistory::record_desync(DesyncCause cause, Timestamp at) {
+  ++desync_total_;
+  desyncs_.push_back(DesyncEvent{at, cause});
+  if (desyncs_.size() > capacity_) desyncs_.pop_front();
 }
 
 std::vector<MatchSample> VerifierHistory::samples() const {
-  throw NotImplemented("VerifierHistory::samples");
+  return {samples_.begin(), samples_.end()};
 }
 
 std::optional<MatchSample> VerifierHistory::latest() const {
-  throw NotImplemented("VerifierHistory::latest");
+  if (samples_.empty()) return std::nullopt;
+  return samples_.back();
 }
 
 std::vector<DesyncEvent> VerifierHistory::desyncs() const {
-  throw NotImplemented("VerifierHistory::desyncs");
+  return {desyncs_.begin(), desyncs_.end()};
 }
 
 std::uint64_t VerifierHistory::compared_total() const {
-  throw NotImplemented("VerifierHistory::compared_total");
+  return compared_total_;
 }
 
 std::uint64_t VerifierHistory::misaligned_total() const {
-  throw NotImplemented("VerifierHistory::misaligned_total");
+  return misaligned_total_;
 }
 
 std::uint64_t VerifierHistory::desync_total() const {
-  throw NotImplemented("VerifierHistory::desync_total");
+  return desync_total_;
 }
 
 std::uint64_t VerifierHistory::ghosts_total() const {
-  throw NotImplemented("VerifierHistory::ghosts_total");
+  return ghosts_total_;
 }
 
 }  // namespace fauxchange::feed

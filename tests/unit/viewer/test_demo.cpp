@@ -1,7 +1,7 @@
 // DEMO mode: the placeholder book and the fixture replay behind it.
 //
-// These are tests of temporary code (src/viewer/demo). They go when it goes, once BookSync
-// and the verifier are implemented and the viewer runs live.
+// These are tests of temporary code (src/viewer/demo). They go when it goes; whether
+// DEMO mode moves to BookSync or is removed is open (docs/PLAN.md, Phase V).
 
 #include "common/clock.hpp"
 #include "feed/feed_view.hpp"

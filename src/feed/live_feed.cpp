@@ -157,8 +157,8 @@ class LiveFeed::Impl {
         publish(now);
       }
     } catch (const std::exception& error) {
-      // Most likely NotImplemented from owner code that is not written yet. The feed cannot
-      // go on, and says so instead of showing a book nobody is maintaining.
+      // Whatever threw, the feed cannot go on, and says so instead of showing a book nobody
+      // is maintaining.
       FeedView last = *published_.get();
       last.trustworthy = false;
       last.stopped = true;
@@ -308,9 +308,9 @@ std::shared_ptr<const FeedView> LiveFeed::view() const {
   return impl_->view();
 }
 
-std::string LiveFeed::missing_owner_code() {
-  // Calls one cheap function from each owner-written piece. They are pure, so calling them
-  // with empty arguments has no effect beyond finding out whether they exist yet.
+std::string LiveFeed::missing_code() {
+  // Calls the cheap functions of BookSync and the verifier. They are pure, so calling them
+  // with empty arguments has no effect beyond finding out whether one is unimplemented.
   try {
     const BookSync book;
     static_cast<void>(book.synced());

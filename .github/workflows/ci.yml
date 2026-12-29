@@ -73,11 +73,9 @@ jobs:
           tests/compat/.venv/bin/pip install --quiet -r tests/compat/requirements.txt
           tests/compat/.venv/bin/python -m pytest tests/conformance tests/compat -q
 
-      # The feed specification covers src/feed/book_sync and src/feed/verifier, which the
-      # owner has not implemented yet, so this step is allowed to fail. When they are
-      # written, delete continue-on-error (docs/PLAN.md, Phase V).
-      - name: Feed specification (expected to fail until Phase V)
-        continue-on-error: true
+      # The feed specification covers src/feed/book_sync, src/feed/verifier and the driver that
+      # calls them. All three are written (2026-12-29), so this step is required.
+      - name: Feed specification
         run: ./build/bin/unit_tests "[feedspec]" --reporter compact
 
       # The engine tests specify Phase 1. Of it only add() for a limit order that rests and

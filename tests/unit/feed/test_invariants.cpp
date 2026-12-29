@@ -1,6 +1,5 @@
-// SPECIFICATION for the invariant checks (src/feed/verifier/invariants.hpp). These tests fail
-// until the project owner implements them in Phase V; each one fails with a TODO(phase-V)
-// message until then.
+// SPECIFICATION for the invariant checks (src/feed/verifier/invariants.hpp). These tests
+// must pass.
 
 #include "common/clock.hpp"
 #include "feed/support/fixture_replay.hpp"

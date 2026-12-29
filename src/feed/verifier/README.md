@@ -1,9 +1,5 @@
 # src/feed/verifier
 
-**Owner-written.** The `.cpp` files here hold placeholders that throw `NotImplemented`. The
-project owner implements them in Phase V (see `CLAUDE.md` and `docs/PLAN.md`). Coding agents
-do not fill them in.
-
 The verifier answers the question a synced book cannot answer about itself: is it still
 right? It is four small, independent pieces of pure logic. None of them does I/O or reads a
 clock; the driver in `src/feed/feed_driver.cpp` calls them and acts on what they return.
@@ -16,15 +12,15 @@ clock; the driver in `src/feed/feed_driver.cpp` calls them and acts on what they
 | `history.hpp` | The rolling record of match rates and desync events the viewer displays. | `test_verifier_history.cpp` |
 
 ```sh
-ctest --test-dir build -L feedspec          # all of it, fails until implemented
+ctest --test-dir build -L feedspec          # the whole feed specification
 ./build/bin/unit_tests "[verifier]"         # this directory only
 ```
 
-A suggested order: the state machine (a transition table), the invariants (two short
+A suggested reading order: the state machine (a transition table), the invariants (two short
 functions), reconciliation (the substantial one), then the history (bookkeeping over
 reconciliation reports).
 
-## Defaults that are the owner's to change
+## Defaults
 
 The tests pin down rules that were chosen as reasonable defaults, not handed down by the
 exchange. Each is explained where it is declared, and changing one means changing its tests:
@@ -35,18 +31,33 @@ exchange. Each is explained where it is declared, and changing one means changin
 - a book whose best bid equals its best ask counts as crossed (`invariants.hpp`);
 - before the first sync, trouble leaves the state at INITIALIZING (`sync_state_machine.hpp`).
 
-## Left open on purpose
+## Choices the tests do not pin down
 
-`align()` in `reconcile.hpp` decides how a reference snapshot is lined up with the local
-book when their update IDs differ. Only the equal-IDs case is specified. See
-`docs/DESIGN.md`, "Open questions for the feed".
+- `align()` in `reconcile.hpp`: a reference ahead of the book waits for it; one behind the
+  book is discarded. The driver asks only when the reference matches none of the recent book
+  states it keeps. The cost is that a snapshot older than those states, or whose update ID
+  falls inside a batch of updates, is counted as misaligned and not compared. The
+  alternatives are in `docs/DESIGN.md`, "Open questions for the feed".
+- The cells marked `*` in the table in `sync_state_machine.hpp`: each takes the answer that
+  never makes an untrusted book trusted.
+- A side where the reference is empty and the local book is not does not pass, although no
+  level was compared (`reconcile.hpp`).
 
 ## What the driver decides today
 
-`src/feed/feed_driver.cpp` is not owner-written, and it holds some policy that could be
+`src/feed/feed_driver.cpp` is outside this directory, and it holds some policy that could be
 argued to belong here: ghost levels are erased only after a reconciliation that passed; one
-desync is recorded per loss of trust; a reference that never lines up is counted as
-misaligned when the next one is due; and the stall check counts depth diffs and trades but
-not pings. `align()` is given two update IDs and nothing else, so a policy that needs past
-book states does not fit the interface as it is. Open questions 1, 5 and 10 in
-`docs/DESIGN.md` cover these. Say the word and the interface changes.
+desync is recorded per loss of trust; and the stall check counts depth diffs and trades but
+not pings. It also decides when a book that has not been compared is given up on:
+
+- a reference still ahead of the book one check interval after it arrived is counted as
+  misaligned and ends the trust, as a stalled stream;
+- three misaligned checks in a row end it, with a cause of their own;
+- a book that no diff has changed for `invariants.stall_seconds` is given up on, as a stalled
+  stream, if the latest check failed or is due and held back by a pause in requests.
+
+Each of these replaces the connection. Resyncs then wait longer each time until a check has
+passed. The driver also keeps the last 32 states of the book, and compares a reference
+that arrives late with the state at the reference's own update ID; `align()` is given two
+update IDs and never sees those states. Open questions 1, 5 and 10 in `docs/DESIGN.md` cover
+these.

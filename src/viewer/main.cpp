@@ -3,9 +3,8 @@
 //   viewer --config <file>                  live mode: follow a real exchange's public feed
 //   viewer --demo <fixture.jsonl>           DEMO mode: replay a recording
 //
-// Live mode needs BookSync and the verifier, which the project owner writes in Phase V
-// (docs/PLAN.md). Until then live mode explains what is missing and exits, and DEMO mode is
-// how the UI is run.
+// Live mode runs on BookSync and the verifier. If a part of them is not implemented,
+// live mode says which and exits. DEMO mode does not use them.
 
 #include "common/clock.hpp"
 #include "common/config.hpp"
@@ -119,8 +118,7 @@ int run_live(const Arguments& arguments) {
   const fauxchange::feed::FeedConfig config =
       fauxchange::feed::load_feed_config(*arguments.config_path);
 
-  if (const std::string missing = fauxchange::feed::LiveFeed::missing_owner_code();
-      !missing.empty()) {
+  if (const std::string missing = fauxchange::feed::LiveFeed::missing_code(); !missing.empty()) {
     std::cerr << "viewer: live mode is not available yet.\n"
                  "  "
               << missing

@@ -3,8 +3,9 @@
 // TEMPORARY. DEMO MODE ONLY. DELETE THIS WHEN PHASE V IS DONE.
 //
 // DemoReplay plays a fixture file back at the speed it was recorded, through the
-// PlaceholderBook, and produces FeedViews for the viewer to draw. It exists so the UI can be
-// developed and screenshotted before BookSync and the verifier are written.
+// PlaceholderBook, and produces FeedViews for the viewer to draw. It was written so the UI
+// could be developed and screenshotted before BookSync and the verifier existed, and it does
+// not use them.
 //
 // Nothing it shows is verified. The sync states it reports are a script that walks the UI
 // through all four of them, not the result of any checking:

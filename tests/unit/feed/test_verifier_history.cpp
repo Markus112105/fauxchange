@@ -1,6 +1,5 @@
-// SPECIFICATION for VerifierHistory (src/feed/verifier/history.hpp). These tests fail until
-// the project owner implements it in Phase V; each one fails with a TODO(phase-V) message
-// until then.
+// SPECIFICATION for VerifierHistory (src/feed/verifier/history.hpp). These tests must
+// pass.
 //
 // The history is what the viewer's status bar is drawn from: the latest match rate, when the
 // book was last reconciled, and what has gone wrong recently.

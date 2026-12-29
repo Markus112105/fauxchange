@@ -64,12 +64,12 @@ you are given, such as files under `tests/fixtures`, may be used and must be cit
    expected values can be written down from the spec alone.
 7. **Where the change goes.** Modules, interfaces and build targets, following the
    architecture rules in `CLAUDE.md`. Name the documentation rows the developer must update.
-8. **Owner-written code.** Whether the design touches, depends on, or stands in for any of
-   the four owner-written pieces named in `CLAUDE.md`. If it does, and the ticket does not
+8. **Protected code.** Whether the design touches, depends on, or stands in for any of
+   the four protected pieces named in `CLAUDE.md`. If it does, and the ticket does not
    record the owner's decision on exactly that point, stop and report it as a question. Do
    not design around it. If the ticket records the owner's decision, follow it to the
-   letter, and say here which behavior and which tests wait for the owner's code. A design
-   never stands in for owner-written code and never asks an agent to write it.
+   letter, and say here which behavior and which tests wait for that code. A design
+   never stands in for protected code and never asks an agent to write it.
 9. **Open questions.** Anything in the ticket that can be read two ways. List the readings.
    Do not pick one.
 10. **UNVERIFIED.** Every item marked so above, in one list.

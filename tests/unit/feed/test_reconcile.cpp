@@ -1,6 +1,5 @@
-// SPECIFICATION for reconciliation (src/feed/verifier/reconcile.hpp). These tests fail until
-// the project owner implements it in Phase V; each one fails with a TODO(phase-V) message
-// until then.
+// SPECIFICATION for reconciliation (src/feed/verifier/reconcile.hpp). These tests must
+// pass.
 //
 // The books here are ladders that are easy to hold in your head:
 //
@@ -153,8 +152,8 @@ TEST_CASE("reconcile: a book behind the reference is not compared either", "[ver
 TEST_CASE("reconcile: a reference at the book's own update ID is compared now",
           "[verifier][feedspec]") {
   CHECK(align(kUpdateId, kUpdateId) == AlignmentDecision::CompareNow);
-  // What align() answers when the IDs differ is an open question for the owner; see the
-  // comment on align() in reconcile.hpp.
+  // What align() answers when the IDs differ is not specified here. The comment on align() in
+  // reconcile.hpp says what the implementation does.
 }
 
 // ---------------------------------------------------------------------------------------

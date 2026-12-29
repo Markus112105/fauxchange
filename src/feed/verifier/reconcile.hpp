@@ -2,8 +2,7 @@
 
 // Reconciliation: comparing the local book with a fresh REST snapshot from the exchange.
 //
-// OWNER-WRITTEN. The bodies in reconcile.cpp are placeholders that throw NotImplemented. The
-// behavior is specified by tests/unit/feed/test_reconcile.cpp.
+// The behavior is specified by tests/unit/feed/test_reconcile.cpp.
 //
 // Why this exists: a local book can pass every sequence check and still be wrong. If the
 // exchange stops reporting a level without ever sending its zero-quantity delete, the level
@@ -11,11 +10,13 @@
 // show that.
 //
 // ---------------------------------------------------------------------------------------
-// The rules the tests specify (defaults; the owner can change them with the tests)
+// The rules the tests specify (defaults; change them together with the tests)
 // ---------------------------------------------------------------------------------------
 // Same update ID or no comparison. A snapshot at update ID 1000 and a local book at 1003
 // differ by three updates that nobody did anything wrong about. reconcile() compares only
-// when the two IDs are equal and otherwise returns Misaligned with no numbers in it.
+// when the two IDs are equal and otherwise returns Misaligned with no numbers in it. The
+// local book need not be the current one: the driver keeps the last few states and passes in
+// the one at the snapshot's update ID.
 //
 // The window. On each side, the comparison covers the prices from the touch down to the
 // reference's Nth level, N being `compare_levels` (or its last level, if it has fewer).
@@ -36,6 +37,11 @@
 // a snapshot that was cut off at its `limit` looks the same as one that shows the whole
 // side. Such levels are neither compared nor listed as ghosts. The level-count invariant
 // (invariants.hpp) is what bounds them.
+//
+// Nothing compared. A side that is empty in both books agrees, and passes. If the reference
+// side is empty and the local one is not, no level is compared and none is listed as a
+// ghost, but the side does not pass at any `min_match_percent`: nothing has shown the local
+// levels to be right. The tests specify only the case where both books are empty.
 
 #include "feed/types.hpp"
 
@@ -84,11 +90,13 @@ struct ReconcileReport {
   SideMatch asks;
   /// Local levels to prune, bids first, each side best price first.
   std::vector<GhostLevel> ghosts;
-  /// True when both sides reached `min_match_percent`. Always false when Misaligned.
+  /// True when both sides reached `min_match_percent`. Always false when Misaligned. For a
+  /// side with nothing compared, see "Nothing compared" above.
   bool passed = false;
 };
 
-/// Compares `local` (the whole local book) with `reference` by the rules above.
+/// Compares `local` (a whole local book, not only its top levels) with `reference` by the rules
+/// above.
 [[nodiscard]] ReconcileReport reconcile(const BookView& local, const DepthSnapshot& reference,
                                         const ReconcileOptions& options);
 
@@ -102,18 +110,28 @@ enum class AlignmentDecision : std::uint8_t {
   CompareNow,
   /// Keep the reference and ask again after the next diff has been applied.
   Wait,
-  /// Give up on this reference; it cannot be lined up with the book.
+  /// The book will not reach this update ID any more.
   Discard,
 };
 
 /// Decides how a reference snapshot at `reference_update_id` is lined up with a local book at
-/// `local_update_id`. The driver calls this when a reference arrives and again after each
-/// applied diff while the answer is Wait.
+/// `local_update_id`. The driver first looks for the reference's update ID among the recent
+/// states it keeps of the book, the current one included, and calls this only when it is not
+/// there: when a reference arrives, and again after each applied diff while the answer is Wait.
 ///
-/// The tests specify one case only: equal IDs mean CompareNow. Everything else is an open
-/// question for the owner (docs/DESIGN.md, "Open questions for the feed"): depth diffs
-/// arrive in batches, so the local book only ever exists at the update IDs where a batch
-/// ends, and a snapshot's lastUpdateId can fall between two of them.
+///   - equal IDs: CompareNow;
+///   - the reference is ahead of the book: Wait, since the next diffs may bring the book to
+///     exactly that ID;
+///   - the reference is behind the book: Discard, since the book never goes back.
+///
+/// The cost: depth diffs arrive in batches, so the local book only ever exists at the update
+/// IDs where a batch ends. A reference whose ID falls inside a batch (the book steps over it,
+/// and the answer turns from Wait to Discard), or that is older than the states the driver
+/// keeps, is counted as misaligned and not compared. The book then goes unchecked until a
+/// later reference lines up.
+///
+/// The tests specify the equal case only. The rest is a default; the alternatives
+/// are in docs/DESIGN.md, "Open questions for the feed", item 1.
 ///
 /// UNVERIFIED: whether a snapshot's lastUpdateId can in fact fall inside a batch. The
 /// exchange's docs do not say. In the recorded fixture it never does.

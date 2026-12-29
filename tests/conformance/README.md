@@ -2,8 +2,8 @@
 
 This directory holds the **offline, automated black-box tests** of the mock exchange. Each
 set is written from a ticket and its spec (`tickets/<id>/ticket.md`, `design.md`,
-`openapi.yaml`) by someone who has not read the server's source, so that the tests check what
-was specified and not what happened to be built. They start the real `fauxchange` binary on a
+`openapi.yaml`) alone, never from the server's source, so that the tests check what was
+specified and not what happened to be built. They start the real `fauxchange` binary on a
 free loopback port and talk to it over HTTP. They reach no other host.
 
 Tests that drive a real client library (ccxt, python-binance) are not here. They are in
@@ -114,6 +114,6 @@ Before writing it:
   from a restricted location"** from the machine this project was started on (2026-12-13).
   If it does not serve the place the scripts would run from, the scripts are not run from
   there. This project does not use or document ways around a regional block; how the
-  signed-endpoint check gets done in that case is the owner's decision.
+  signed-endpoint check gets done in that case is an open question.
 - Signed endpoints need Testnet API keys. Read them from environment variables and never
   commit them.

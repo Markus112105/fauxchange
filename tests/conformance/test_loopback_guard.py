@@ -2,8 +2,8 @@
 
 AC-34 as a whole cannot be checked over HTTP. What can be checked here is the harness half
 of it: the guard of `conftest.py` is in force for every test in this directory. That the
-server opens no outbound connection is for the reviewer, and the run with the network
-switched off is for whoever runs the suites.
+server opens no outbound connection has to be checked in its source, and by a run of the
+suites with the network switched off.
 """
 
 from __future__ import annotations

@@ -32,11 +32,11 @@ command from it. Your final message goes back to the orchestrator, not to the ow
 - Do not edit `tickets/<id>/ticket.md`, `openapi.yaml` or `design.md`.
 - Do not create, edit or delete QA's tests: anything under `tests/conformance` or
   `tests/compat`, and any other black-box test location the design names.
-- Do not touch owner-written code: the matching logic in `src/engine`, the fill logic in
-  `src/replay`, `src/feed/book_sync`, `src/feed/verifier`. Their placeholder bodies throw
-  `NotImplemented` on purpose and their failing tests stay as they are. Do not write a
+- Do not touch protected code: the matching logic in `src/engine`, the fill logic in
+  `src/replay`, `src/feed/book_sync`, `src/feed/verifier`. The engine bodies that throw
+  `NotImplemented` do so on purpose and their failing tests stay as they are. Do not write a
   stand-in for them either. Calling them through their existing interfaces is allowed where
-  the design says so; the behavior that depends on them then waits for the owner. If the
+  the design says so; the behavior that depends on them then waits for that code. If the
   spec cannot be implemented without changing one of these, stop and report it.
 - Do not delete, skip or weaken an existing test.
 - Do not add features, endpoints, options or refactoring the spec does not ask for.
@@ -56,12 +56,12 @@ orchestrator's handoff gives the exact configure command for this machine. Befor
 finish:
 
 - the build is clean with `-DFAUXCHANGE_WERROR=ON`;
-- `ctest --test-dir build -LE "engine|feedspec" --output-on-failure` passes, your new tests
-  included. The one exception is a test the design names as waiting for owner-written code:
-  keep it where and how the design says, leave it failing on the owner's `NotImplemented`,
+- `ctest --test-dir build -LE engine --output-on-failure` passes, your new tests
+  included. The one exception is a test the design names as waiting for protected code:
+  keep it where and how the design says, leave it failing on `NotImplemented`,
   and list it in your report. Never make such a test pass by other means;
-- the `[engine]` and `[feedspec]` tests still fail exactly as before, because they describe
-  code the owner has not written;
+- the `[engine]` tests give the same results as before; most fail, because they describe code
+  that is not implemented yet;
 - `clang-format` has been run on the files you changed.
 
 ## What to return

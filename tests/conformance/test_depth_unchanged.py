@@ -6,7 +6,7 @@ this needs a book, so the tests run on start-up inputs N0 and N1 of
 `waits_for_engine`.
 
 AC-31 is checked mainly by the tests that existed before this ticket (the must-pass unit
-tests and `tests/compat`), run with their assertions unchanged, and by the reviewer on the
+tests and `tests/compat`), run with their assertions unchanged, and by reading the
 diff. The tests here add what can be seen over HTTP on a server that knows symbols.
 """
 

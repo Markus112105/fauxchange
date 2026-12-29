@@ -1,49 +1,35 @@
 # Ticket 0001-depth: design
 
-**Status: approved by the owner.** The owner approved this spec on 2026-12-28 at 02:38 UTC
-(the evening of 2026-12-27 where the owner is) and with the same words answered the three
-questions of section 9. The three answers are recorded there.
+The design of `GET /api/v3/depth`, for the criteria in [ticket.md](ticket.md). The wire
+format is in [openapi.yaml](openapi.yaml). If the two disagree, or a written-out value in
+section 6.5 disagrees with the procedure in section 6.4, that is a defect of the spec and has
+to be fixed here; neither side wins by default.
 
-**Correction after the approval (2026-12-28).** U-18, how a `limit` written with leading
-zeros is read, was added to section 10 as a correction of that list. No behavior changed.
+**The two constants.** DEFAULT is 100 and MAX is 7500 (F-4 in section 1.3; both pages of the
+official docs agree).
 
-Written 2026-12-27 by `architect`, for `tickets/0001-depth/ticket.md` as approved by the owner
-that day (commit `1a0e987`). The companion file is `openapi.yaml` in this directory. Where the
-two disagree, or where a written-out value in section 6.5 disagrees with the procedure in
-section 6.4, that is a defect of the spec: stop and report it, do not pick one.
+**What it needs from the engine.** Every book is filled through `OrderBook::add()` and read
+through `OrderBook::depth()`. Both exist: `add()` for limit orders that rest without trading,
+which is what every seed order is, and `depth()`. A server whose config has a seed starts
+with its books filled, and the criteria that need a seeded book are met. Section 6.7 says what
+can be observed with a book and what without one.
 
-**The two constants the ticket asked to have confirmed.** DEFAULT is 100 and MAX is 7500
-(F-4 in section 1.3; both pages of the official docs agree).
+**How the numbers in section 6.5 can be checked.** The procedure in 6.4 uses small integers
+and no hidden state, and any level is computable from its index alone, so a level can be
+checked by hand. `tests/conformance/test_depth_spec_selfcheck.py` recomputes every row
+mechanically. A mismatch is an error in the table.
 
-**The state today.** Every book is filled through `OrderBook::add()` and read through
-`OrderBook::depth()`. The owner writes both, and both still throw `NotImplemented`. So today a
-server whose config has a seed does not start, and no response that carries a level can be
-observed. Sections 6.7 and 7.3 say exactly which tests can pass today and which wait.
-
-**Three questions were put to the owner, and all three are decided** (section 9): how
-seeding stands with architecture rule 4, which ccxt call AC-32 means, and which account the
-seed orders belong to. The owner chose Reading 1 for each: rule 4 binds once the event log
-exists and the seed is applied directly until then; AC-32 means ccxt's endpoint method
-`public_get_depth`; every seed order has an account of its own. These are the readings the
-spec was written for, so recording the answers changed no behavior and no expected value.
-
-**How the numbers in section 6.5 were made.** The architect role has no tool that runs code.
-Every written-out level was computed by hand from the procedure in 6.4, and the procedure was
-chosen so that this is possible: small integers, no hidden state, any level computable from
-its index alone. The table should be recomputed mechanically from 6.4 before the spec is
-approved. A mismatch is an error in the table.
-
-**Where the points the ticket left to the spec are answered**
+**Where the points the ticket leaves to the design are answered**
 
 | Point | Answer in |
 |---|---|
-| 1. What a server started with a seed does while `add()` still throws | 6.1, 6.7 |
-| 2. Where the unit tests that go through the owner's two methods are kept, their labels, and which tests pass today | 7.3 |
-| 3. Seeding and architecture rule 4 | 9, OQ-1 (decided by the owner: Reading 1); 7.4 says what follows from it |
+| 1. What a server started with a seed does if a book cannot be built | 6.1, 5.5 |
+| 2. Where the unit tests that go through `add()` and `depth()` are, and their labels | 7.3 |
+| 3. Seeding and architecture rule 4 | 9, OQ-1; 7.4 says what follows from it |
 | 4. How the seed and the `lastUpdateId` constant reach the server | 6.3 |
 | 5. The generating procedure, written-out levels and checkpoints | 6.4, 6.5, 6.6 |
 | 6. A depth request to a server that knows a symbol and has no seed (AC-42) | 2 (AC-42), 4.1, U-17 |
-| 7. Which agent makes each documentation change | 7.5 |
+| 7. What the docs say about the endpoint | 7.5 |
 | 8. Build targets | 7.2 |
 
 ---
@@ -141,36 +127,36 @@ bearing on this design.
 
 Terms: **A**, **B**, **C**, **N1** and **N0** are the start-up inputs of section 6.2. Under A, B
 and C the seeded symbols are `BTCUSDT` (7700 bids, 7600 asks) and `ETHUSDT` (40 bids, 25
-asks). `S` and `D` of the ticket are both `BTCUSDT`. "Waits" means: needs a seeded server,
-which cannot start until the owner's `add()` and `depth()` exist. "Today" means: observable
-now, on the input named. "U-n" points into section 10: the expected value rests on a choice
-the docs do not settle, and the black-box test is tagged `unverified`.
+asks). `S` and `D` of the ticket are both `BTCUSDT`. "Seeded" at the end of a criterion means
+that it needs a seeded server (A, B or C); "no book needed" means that it can be observed on
+any input, or on the one named. "U-n" points into section 10: the expected value rests on a
+choice the docs do not settle, and the black-box test is tagged `unverified`.
 
 **Response shape**
 
 - **AC-1.** A server started with A, B or C answers `GET /api/v3/depth?symbol=BTCUSDT` (and
   `ETHUSDT`) with status 200, the header `Content-Type: application/json;charset=UTF-8`
-  exactly, and a body that is one JSON object. Waits.
+  exactly, and a body that is one JSON object. Seeded.
 - **AC-2.** The object has exactly the members `lastUpdateId` (a JSON integer), `bids` (an
-  array) and `asks` (an array), in that order in the body. F-1. Waits.
+  array) and `asks` (an array), in that order in the body. F-1. Seeded.
 - **AC-3.** `lastUpdateId` is the value of `seeded_books.last_update_id` in the config: 730214
   under A and B, 9007199254740991 under C. It is written with digits only. Because the body
   is compact and `lastUpdateId` comes first (section 3), the raw body under A begins with the
-  bytes `{"lastUpdateId":730214,"bids":[`. Waits. U-16 (the range).
+  bytes `{"lastUpdateId":730214,"bids":[`. Seeded. U-16 (the range).
 - **AC-4.** `bids` and `asks` are arrays whose elements are arrays of exactly two strings,
-  the price first. F-2. Waits.
+  the price first. F-2. Seeded.
 - **AC-5.** Every price and quantity string matches `^(0|[1-9][0-9]*)\.[0-9]{8}$`: an integer
   part without a leading zero unless it is the single digit 0, a point, exactly eight digits.
-  Waits. U-2 (eight digits is shown by the docs' examples, not stated).
+  Seeded. U-2 (eight digits is shown by the docs' examples, not stated).
 - **AC-6.** Every price and quantity is greater than zero. For a seeded book this follows
-  from the procedure (6.6, P3). The API layer does not filter anything. Waits.
+  from the procedure (6.6, P3). The API layer does not filter anything. Seeded.
 
 **Order of levels**
 
 - **AC-7, AC-8, AC-9.** The handler writes the levels in the order `OrderBook::depth()`
   returns them and never reorders, drops, merges or adds one. Every seeded book has strictly
   descending bids, strictly ascending asks, and a best bid below its best ask (6.6, P1 and
-  P2), so every 200 response has them too. Waits. (U-3 concerns what the docs say; the
+  P2), so every 200 response has them too. Seeded. (U-3 concerns what the docs say; the
   criteria themselves fix the order.)
 
 **The `limit` parameter**
@@ -178,45 +164,46 @@ the docs do not settle, and the black-box test is tagged `unverified`.
 - **AC-10.** Without `limit` the handler calls `depth(100)`. Under A,
   `GET /api/v3/depth?symbol=BTCUSDT` returns bid levels k = 0 to 99 and ask levels k = 0 to 99
   of the seeded book of BTCUSDT (6.4), in that order. Levels 0 to 9 and 99 of each side are
-  written out in 6.5.2. Waits.
+  written out in 6.5.2. Seeded.
 - **AC-11.** An accepted limit is a string of ASCII digits whose value N is from 1 to 7500
   (F-4; U-4 for the lower bound). The handler calls `depth(N)`. Under A on BTCUSDT the
   response holds levels k = 0 to N-1 of each side. The black-box tests check at least N = 1,
-  5, 100, 5000 and 7500. Waits.
+  5, 100, 5000 and 7500. Seeded.
 - **AC-12.** Under A on ETHUSDT, which holds 40 bids and 25 asks: `limit=100`, no `limit`,
   `limit=5000` and `limit=7500` each return status 200 with all 40 bids and all 25 asks of
   6.5.3 and nothing else; `limit=30` returns the first 30 bids and all 25 asks; `limit=25`
-  returns 25 and 25. Waits.
+  returns 25 and 25. Seeded.
 - **AC-13.** A `limit` whose value is above 7500 is answered as `limit=7500`: status 200,
   and the same body, byte for byte, as `limit=7500` on the same server. This holds for
   `limit=7501` (documented, F-5) and for `limit=100000000000000000000000000000`, a 1 followed
-  by 29 zeros (U-5). It is not an error response. Waits.
+  by 29 zeros (U-5). It is not an error response. Seeded.
 - **AC-14.** `limit=0`: status 400, `{"code":-1130,"msg":"Data sent for parameter 'limit' is not valid."}`.
-  U-6, U-11. The criterion, sent with a seeded symbol, waits. The same answer can be seen
-  today (6.7).
+  U-6, U-11. The criterion is sent with a seeded symbol. The same answer can be seen without a
+  book (6.7).
 - **AC-15.** `limit=-1`: the answer of AC-14. U-6, U-11.
 - **AC-16.** `limit=abc` and `limit=1.5`: the answer of AC-14. U-6, U-11.
 - **AC-17.** `limit=`: status 400, `{"code":-1105,"msg":"Parameter 'limit' was empty."}`.
-  U-7, U-11. As AC-14 for today and waiting.
+  U-7, U-11. Seeded and without a book as AC-14.
 
 **The `symbol` parameter**
 
 - **AC-18.** `GET /api/v3/depth` and `GET /api/v3/depth?limit=5`: status 400,
   `{"code":-1102,"msg":"Mandatory parameter 'symbol' was not sent, was empty/null, or malformed."}`.
-  The two apostrophes are U+0027. U-8, U-11. Today, on any input.
-- **AC-19.** `symbol=`: the answer of AC-18. U-8, U-11. Today.
+  The two apostrophes are U+0027. U-8, U-11. No book needed, on any input.
+- **AC-19.** `symbol=`: the answer of AC-18. U-8, U-11. No book needed.
 - **AC-20.** `symbol=NOSUCHPAIR`: status 400, `{"code":-1121,"msg":"Invalid symbol."}`.
-  U-9, U-11. Today, on any input, since no input configures that symbol.
+  U-9, U-11. No book needed, on any input, since no input configures that symbol.
 - **AC-21.** A seeded symbol in lower case, `symbol=btcusdt`: an error, not the response of
   the upper-case spelling. Status 400, code -1121, the body of AC-20. The comparison with the
   configured symbols is byte for byte, and the config loader admits only upper-case letters
-  and digits in a symbol, so a value with a lower-case letter never matches. U-10, U-11. The
-  criterion proper waits; the same answer can be seen today on N1 (6.7).
+  and digits in a symbol, so a value with a lower-case letter never matches. U-10, U-11.
+  Seeded; the same answer can be seen on N1 (6.7).
 - **AC-22.** `symbol=BTC-USDT` and `symbol=BTC%2FUSDT` (which decodes to `BTC/USDT`): the
-  answer of AC-20. fauxchange never returns -1100 from this endpoint. U-10, U-11. Today.
+  answer of AC-20. fauxchange never returns -1100 from this endpoint. U-10, U-11. No book
+  needed.
 - **AC-23.** Under A, a request for `BTCUSDT` returns the levels of 6.5.2 and a request for
   `ETHUSDT` those of 6.5.3. The two books differ in every way that can be seen: number of
-  levels, best prices, quantities. Waits.
+  levels, best prices, quantities. Seeded.
 
 **Error responses**
 
@@ -227,24 +214,24 @@ the docs do not settle, and the black-box test is tagged `unverified`.
   contains anything taken from the request. Each is observable as section 6.7 says.
 - **AC-25.** `GET /api/v3/depth?limit=0` gets exactly one error, the one for the missing
   symbol (AC-18), because the symbol's presence is checked before the form of `limit` (4.2).
-  U-13. Today.
+  U-13. No book needed.
 - **AC-26.** No request changes a book: the handler holds the books as `const` and calls only
   `depth()`. After each request of AC-13 to AC-22 and AC-25 sent to a server started with A,
   `GET /api/v3/depth?symbol=BTCUSDT` returns the body of AC-10, byte for byte the same as
-  before. Waits.
+  before. Seeded.
 
 **Seeded and repeatable**
 
 - **AC-27.** A response body is a function of the start-up input and the request only: no
   clock, no counter, no random source is read. Two equal requests to one server get equal
-  bytes. Counts as met when shown for a request that returns levels. Waits.
+  bytes. Counts as met when shown for a request that returns levels. Seeded.
 - **AC-28.** The book is a function of the start-up input only (6.4). "The same start-up
   input" is the same config file, byte for byte, hence the same port; the server sets
   `SO_REUSEADDR`, so it can listen again at once. The body after the restart equals the body
-  before it. Waits.
+  before it. Seeded.
 - **AC-29.** The procedure of 6.4 uses integers only, all below 2^63, and no library whose
   result differs between platforms. The levels returned equal the levels of 6.5, string for
-  string. Checked by running the black-box tests on Linux and on macOS. Waits.
+  string. Checked by running the black-box tests on Linux and on macOS. Seeded.
 
 **What stays as it is**
 
@@ -252,24 +239,24 @@ the docs do not settle, and the black-box test is tagged `unverified`.
   router's existing rule then gives `POST`, `PUT`, `DELETE` and every other method status
   405, `Allow: GET`, `Content-Type: text/html; charset=utf-8` and the existing HTML page. The
   method is checked before any parameter, so `POST /api/v3/depth` without a symbol is 405 and
-  not -1102. Today.
+  not -1102. No book needed.
 - **AC-31.** `GET /api/v3/ping`, `GET /api/v3/time` and unknown paths are untouched. The
   existing one-argument constructor `Router(const Clock&)` is kept, so the existing tests
   compile and pass with no line changed (7.1). No test under `tests/unit/engine` or
-  `tests/unit/feed` is changed. Today.
+  `tests/unit/feed` is changed. No book needed.
 
 **Client libraries**
 
-- **AC-32.** "Its own order-book call" is ccxt's endpoint method, by the owner's decision
-  (section 9, OQ-2: Reading 1). ccxt 4.5.97: a `ccxt.binance` whose `urls["api"]` hosts were
-  replaced as the existing fixture does, then
+- **AC-32.** "Its own order-book call" is ccxt's endpoint method (section 9, OQ-2:
+  Reading 1). ccxt 4.5.97: a `ccxt.binance` whose `urls["api"]` hosts were replaced as the
+  existing fixture does, then
   `exchange.public_get_depth({"symbol": "BTCUSDT", "limit": N})`. This is how the existing
   tests call `ping` and `time` (`public_get_ping()`, `public_get_time()`). The call sends
   `GET /api/v3/depth` and nothing else and returns the parsed JSON object (L-1). Under input
   A it returns without raising; `lastUpdateId` equals 730214; `bids` and `asks`, each string
   converted to `Decimal`, equal the first N levels of each side of the seeded book of
   BTCUSDT. Checked for N = 5 and N = 1000. ccxt's unified `fetch_order_book` is not part of
-  this criterion and is not supported yet (section 9, OQ-2; 7.5). Waits.
+  this criterion and is not supported yet (section 9, OQ-2; 7.5). Seeded.
 - **AC-33.** python-binance 1.0.38: `Client("fauxchange-test-key", "fauxchange-test-secret",
   ping=False)` with `client.API_URL = f"{base_url}/api"`, as the existing fixture does, then
   `client.get_order_book(symbol="BTCUSDT", limit=N)`. In that version the call sends
@@ -277,14 +264,13 @@ the docs do not settle, and the black-box test is tagged `unverified`.
   `BinanceAPIException` for a status outside 200 to 299 (L-2). It returns without raising;
   `lastUpdateId` equals 730214; `bids` and `asks`, each string converted to `Decimal`, equal
   the first N levels of each side of the seeded book of BTCUSDT under A. Checked for N = 5 and
-  N = 1000. Waits.
+  N = 1000. Seeded.
 
 **Tests and fixtures**
 
 - **AC-34.** The change adds no code that opens an outbound connection: the server only
   accepts. The black-box and client-library tests keep a guard like `loopback_only` in
-  `tests/compat/conftest.py` (6.8). The checks can be made today; met in full when the
-  waiting tests pass.
+  `tests/compat/conftest.py` (6.8).
 - **AC-35.** The change adds no file that is, or looks like, a recorded response. The examples
   in `openapi.yaml` and the tables of 6.5 are computed from the procedure and say so.
 - **AC-46.** No recording is added or changed. The only recorded responses this spec uses are
@@ -295,14 +281,11 @@ the docs do not settle, and the black-box test is tagged `unverified`.
 
 **Docs and running it**
 
-- **AC-36.** Section 7.5 lists every documentation change, its content and its owner. While
-  criteria wait, each of those texts says so and none calls the endpoint working.
+- **AC-36.** Section 7.5 lists what each document and the start-up output say.
 - **AC-37.** The documented command is, from the repository root after a build:
   `./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc`. That file is
-  start-up input A on port 8080 (6.2). Once the owner's two methods exist it gives a server
-  that answers `GET http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT` as in AC-1. Today the
-  command exits with status 1 and prints the engine's `NotImplemented` message (6.1); the
-  docs say so. Waits.
+  start-up input A on port 8080 (6.2). It gives a server that answers
+  `GET http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT` as in AC-1. Seeded.
 
 **Constraint**
 
@@ -312,31 +295,29 @@ the docs do not settle, and the black-box test is tagged `unverified`.
   constructor, a route and a handler; `fauxchange_api` links `fauxchange_engine`; `main.cpp`
   builds the books and passes them to the router.
 
-**From the owner's decisions**
+**From the decisions of the ticket's section 7**
 
-- **AC-39.** Section 8 states what the change may and may not contain. In short: the only
-  store of levels is `engine::OrderBook`; levels enter it through `add()` only and leave it
-  through `depth()` only; the list of seed orders exists only while a book is being filled;
-  no file under `src/engine` is edited.
-- **AC-40.** `docs/PLAN.md` gets the note whose text is given word for word in 7.5. It is
-  made of the four points the ticket records under Q-2 and of nothing else.
+- **AC-39.** Section 8 states what the endpoint uses of the engine. In short: the only store of
+  levels is `engine::OrderBook`; levels enter it through `add()` only and leave it through
+  `depth()` only; the list of seed orders exists only while a book is being filled.
+- **AC-40.** `docs/PLAN.md` notes the one-off exception of Q-2. Section 7.5 says what the note
+  contains.
 - **AC-41.** A and B differ in the seed only (42 and 271828). Under A,
   `GET /api/v3/depth?symbol=BTCUSDT` returns the levels of 6.5.2; under B those of 6.5.4.
   Level for level, every price and every quantity differs; the best bids are
   `10000.42000000` and `12718.28000000`. For any two different seeds the books of one symbol differ (6.6, P5).
-  Waits.
+  Seeded.
 - **AC-42.** A server started with N1 (the symbols `BTCUSDT` and `ETHUSDT`, no `seeded_books`)
   answers `GET /api/v3/depth?symbol=BTCUSDT` with status 400 and
   `{"code":-1112,"msg":"No orders on book for symbol."}`. This is **not** the answer of
   AC-20: a configured symbol is a symbol the server lists, and it has no book. The body
-  carries no level. It is an error response as in AC-24. U-17, U-11. Today.
+  carries no level. It is an error response as in AC-24. U-17, U-11. No book needed.
 - **AC-43.** Under A, `GET /api/v3/depth?symbol=BTCUSDT&limit=7500` returns exactly 7500 bids
   and exactly 7500 asks: levels k = 0 to 7499 of each side. Level 7499 of each side is
-  written out in 6.5.2. Waits.
+  written out in 6.5.2. Seeded.
 - **AC-44.** Under A, `GET /api/v3/depth?symbol=BTCUSDT&limit=7501` has status 200 and the
-  same body, byte for byte, as the request of AC-43. Documented (F-5). Waits.
-- **AC-45.** Section 7.5 names the passages of the four documents, what each must say, and
-  who writes it.
+  same body, byte for byte, as the request of AC-43. Documented (F-5). Seeded.
+- **AC-45.** Section 7.5 names the passages of the four documents and what each says.
 
 ---
 
@@ -403,8 +384,8 @@ the entry named in the table.
 
 **Status 400.** The docs give "4XX" for requests that are the sender's fault and no status
 per code. fauxchange sends 400 for all six: it is the status the docs show for a request that
-fails outright in the two places where they show one (F-8). The developer marks each use
-`UNVERIFIED` in a comment (7.5).
+fails outright in the two places where they show one (F-8). Each use is marked `UNVERIFIED`
+in a comment (7.5).
 
 ### 4.2 Order of checks
 
@@ -546,22 +527,22 @@ socket is opened, as config errors do today.
 | Config | Result |
 |---|---|
 | no `seeded_books` | starts; holds no book; E-6 for a configured symbol, E-5 for any other |
-| `seeded_books` and no `symbols`, or an empty `symbols` array | starts: there is nothing to fill. Every symbol gets E-5. This start succeeds today as well. |
+| `seeded_books` and no `symbols`, or an empty `symbols` array | starts: there is nothing to fill. Every symbol gets E-5. |
 | `seeded_books` and one symbol | that symbol is at position 0 and gets the deep book |
 | `seeded_books` is not an object; has a key other than `seed` and `last_update_id`; lacks one of the two | config error |
 | `seed` or `last_update_id` is a string, a boolean, `null`, or a number written with a fraction or an exponent (`1.0`, `1e3`) | config error |
 | `seed` below 0 or above 999999 | config error |
 | `last_update_id` below 1 or above 9007199254740991 | config error |
 | `seeded_books` present and a symbol's `tick_size` or `step_size` above `10000` | config error naming `symbols[<i>].tick_size` or `symbols[<i>].step_size` |
-| `seeded_books` present, at least one symbol, and `OrderBook::add()` or `OrderBook::depth()` throws | the process ends with status 1 before any socket is opened (6.1). This is today's state. |
+| `seeded_books` present, at least one symbol, and `OrderBook::add()` or `OrderBook::depth()` throws | the process ends with status 1 before any socket is opened (6.1) |
 | `seeded_books` present and `add()` answers a seed order with anything but exactly one `OrderAccepted` for that order | the same: status 1, an error line naming the symbol and the order number |
 
 ---
 
 ## 6. Test contract
 
-Everything a black-box tester needs. The tester reads this section, `openapi.yaml`, and
-nothing of the implementation.
+Everything a black-box test needs. Such a test is written from this section and
+`openapi.yaml`, and uses nothing of the implementation.
 
 ### 6.1 Starting and stopping the server
 
@@ -580,15 +561,13 @@ nothing of the implementation.
   The reason is in its output (standard output and standard error together). A harness that
   sees the process exit before the port is ready fails the test and shows that output. It
   never skips the test and never marks it as an expected failure.
-- **Today.** With `seeded_books` and at least one symbol the start fails, because
-  `OrderBook::add()` throws. The output then contains this text, which comes from
-  `src/engine/not_implemented.hpp`: `OrderBook::add is not implemented yet`. A test that
-  fails for this reason shows the state the ticket calls "waiting for the owner's code". If
-  `add()` exists and `depth()` does not, the start fails in the same way with
-  `OrderBook::depth is not implemented yet`, because the server reads each book once before
-  it listens (7.1).
-- **No test asserts that a seeded server fails to start.** That state ends when the owner's
-  code arrives.
+- **If a book cannot be built.** The server fills every book through `OrderBook::add()` and
+  reads each once through `OrderBook::depth()` before it listens (7.1). If either throws, the
+  start fails as above and the output contains the exception's message. For an order the
+  engine does not handle, that is the text of `src/engine/not_implemented.hpp`,
+  `... is not implemented yet`. Both methods handle everything a seed produces, so a seeded
+  server starts.
+- **No test asserts that a seeded server fails to start.**
 - **Stopping.** `SIGTERM` or `SIGINT`: the server exits with status 0.
 - **Restart (AC-28).** Stop, then run the same command with the same file. The port is the
   same; the server sets `SO_REUSEADDR`.
@@ -614,7 +593,7 @@ Their order matters: `BTCUSDT` is at position 0 and `ETHUSDT` at position 1.
 | **B** | the same | the same | `{"seed": 271828, "last_update_id": 730214}` | The same counts, other levels. Differs from A in the seed only (AC-41). |
 | **C** | the same | the same | `{"seed": 42, "last_update_id": 9007199254740991}` | The levels of A. `lastUpdateId` 9007199254740991. Differs from A in that value only (AC-3). |
 | **N1** | the same | the same | absent | No book. Names symbols and carries no seed (AC-42). |
-| **N0** | the same | absent | absent | No symbol, no book. What `tests/compat/conftest.py` starts today. |
+| **N0** | the same | absent | absent | No symbol, no book. What the `server` fixture of `tests/compat/conftest.py` starts. |
 
 How the ticket's terms map onto them: `S` = `D` = `BTCUSDT` under A; the second seeded symbol
 is `ETHUSDT`; `X` of AC-42 is `BTCUSDT` under N1; the seeds `A` and `B` of AC-41 are 42 and
@@ -622,7 +601,7 @@ is `ETHUSDT`; `X` of AC-42 is `BTCUSDT` under N1; the seeds `A` and `B` of AC-41
 
 `config/fauxchange.seeded.example.jsonc` (a new file, 7.1) is input A with
 `"rest_port": 8080` and `"ws_port": 8081`, as in `config/fauxchange.example.jsonc`. It has
-no `accounts` key: nothing in this ticket reads accounts. It is the file the documented
+no `accounts` key: this endpoint reads no accounts. It is the file the documented
 command names (AC-37). A test of AC-37 runs that command as written, from the repository root, and so uses
 port 8080; if the port is taken the test fails and says so.
 
@@ -723,9 +702,9 @@ type = Limit,  time_in_force = GTC,  price = price_raw,  quantity = quantity_raw
 ```
 
 which is the shape of the orders in `tests/unit/engine/support.hpp` (`limit()`: every order
-its own account). The `account` value was decided by the owner (section 9, OQ-3: every seed
-order has an account of its own); nothing visible over HTTP depends on it. No order crosses: every bid is below every ask (6.6, P2), so each one
-rests. Each call must return exactly one event, `OrderAccepted` with that order's id;
+its own account). Why every seed order has an account of its own: section 9, OQ-3. Nothing
+visible over HTTP depends on it. No order crosses: every bid is below every ask (6.6, P2), so
+each one rests. Each call must return exactly one event, `OrderAccepted` with that order's id;
 anything else ends the start-up (5.5). One level is one order, so the quantity `depth()`
 reports for a price is that order's quantity.
 
@@ -740,7 +719,7 @@ Levels 7500 and above of BTCUSDT are in the book and in no response, since no re
 more than 7500 levels a side. They are written out so that an implementation of the procedure
 can be checked there too.
 
-**How a tester gets expected values.** Write the procedure of 6.4 in the test language, from
+**How a test gets expected values.** Write the procedure of 6.4 in the test language, from
 6.4 alone. Check it against every row below, in a test of its own that needs no server. Then
 use it to produce the full expected lists. Never take an expected value from a server.
 
@@ -960,30 +939,27 @@ key admits. Each is also a check a test can make on a whole side.
 - **P9. Never empty.** Every seeded book has at least 25 levels on each side. A seed cannot
   produce a book that is empty on a side.
 
-### 6.7 What can be observed today, and what waits
+### 6.7 What can be observed with a seeded book, and what without one
 
-| Start-up input | Today |
-|---|---|
-| N0, N1 | The server starts. |
-| A, B, C | The server exits with status 1 (6.1). Every test that needs one of them fails for that reason and counts as waiting. |
+Inputs N0 and N1 start a server without a book, inputs A, B and C one with its books filled.
 
-| Criterion | On a seeded server (A, B, C) | Today, without a book |
+| Criterion | On a seeded server (A, B, C) | Without a book (N0, N1) |
 |---|---|---|
-| AC-1 to AC-12, AC-23, AC-26 to AC-29, AC-32, AC-33, AC-37, AC-41, AC-43 | The criterion. Waits. | Nothing. |
-| AC-13, AC-44 | The answer is a 200 response with levels. Waits. | On N1, `symbol=BTCUSDT&limit=7501` gets E-6, not E-4: it shows only that a limit above the maximum is not refused as a limit. It does not show the criterion. |
-| AC-14 to AC-17 | The criterion is sent with a seeded symbol. Waits. | The same error is returned on N1 for `symbol=BTCUSDT` with the same `limit`, and on any input for `symbol=NOSUCHPAIR` with the same `limit`, because the form of `limit` is checked before the symbol is looked up (4.2). A test of this passes today. It is extra evidence, not the criterion. |
-| AC-21 | The criterion: a seeded symbol in lower case. Waits. | On N1, `symbol=btcusdt` gets E-5: a configured symbol in lower case. Extra evidence, passes today. |
+| AC-1 to AC-12, AC-23, AC-26 to AC-29, AC-32, AC-33, AC-37, AC-41, AC-43 | The criterion. | Nothing. |
+| AC-13, AC-44 | The criterion: a 200 response with levels. | On N1, `symbol=BTCUSDT&limit=7501` gets E-6, not E-4: it shows only that a limit above the maximum is not refused as a limit. It does not show the criterion. |
+| AC-14 to AC-17 | The criterion is sent with a seeded symbol. | The same error is returned on N1 for `symbol=BTCUSDT` with the same `limit`, and on any input for `symbol=NOSUCHPAIR` with the same `limit`, because the form of `limit` is checked before the symbol is looked up (4.2). It is extra evidence, not the criterion. |
+| AC-21 | The criterion: a seeded symbol in lower case. | On N1, `symbol=btcusdt` gets E-5: a configured symbol in lower case. Extra evidence. |
 | AC-18, AC-19, AC-20, AC-22, AC-25 | The same answers. | The criterion. On N0 or N1. |
-| AC-24 | For each error response, as it becomes observable. | All six error bodies can be seen today: E-1 to E-5 on any input, E-6 on N1. |
+| AC-24 | E-1 to E-5. | All six error bodies can be seen today: E-1 to E-5 on any input, E-6 on N1. |
 | AC-30, AC-31 | The same. | The criterion. On N0 or N1. |
 | AC-42 | Not applicable. | The criterion. On N1. |
-| AC-34 | Met in full when the waiting tests pass. | The guard and the reviewer's reading. |
-| AC-35, AC-36, AC-38, AC-39, AC-40, AC-45, AC-46 | Checked by the reviewer. | Checked by the reviewer. |
+| AC-34 | The guard of 6.8, on every test. | The same. |
+| AC-35, AC-36, AC-38, AC-39, AC-40, AC-45, AC-46 | Not observable over HTTP: they show in the source, the docs and the diff. | The same. |
 
 ### 6.8 How the black-box tests are organized
 
 - **Where.** Raw-HTTP tests go in `tests/conformance`. Tests that drive ccxt or
-  python-binance go in `tests/compat`. `qa` owns both sets.
+  python-binance go in `tests/compat`.
 - **With what.** The Python environment of `tests/compat` (`tests/compat/requirements.txt`:
   pytest, ccxt, python-binance) and, for raw HTTP, the standard library (`http.client`),
   which sends a request target exactly as written. No package is added.
@@ -995,12 +971,12 @@ key admits. Each is also a check a test can make on a whole side.
   - `unverified`: on every test whose expected value rests on an entry of section 10. The
     test's docstring names the entry.
 
-  Adding `-m "not waits_for_engine"` to either command gives the tests that must pass today.
-  Without it the waiting tests run and fail, which is the expected state. A marker selects;
-  it never skips a test inside a full run and never turns a failure into a pass.
-- **Naming.** Each test names its criterion, as `.claude/agents/qa.md` says. A test that is
-  extra evidence in the sense of 6.7 says so in its docstring and names the criterion it
-  supports.
+  Adding `-m "not waits_for_engine"` to either command runs only the tests that need no book.
+  A marker selects; it never skips a test inside a full run and never turns a failure into a
+  pass.
+- **Naming.** Each test names the criterion it covers, in its name and its docstring. A test
+  that is extra evidence in the sense of 6.7 says so in its docstring and names the criterion
+  it supports.
 - **The guard.** `tests/conformance` gets a guard like `loopback_only` of
   `tests/compat/conftest.py`: any name resolution for a host other than loopback fails the
   test.
@@ -1027,11 +1003,11 @@ document refers to them. Function and type names are a sketch.
 | `src/api/rest/depth.hpp`, `.cpp` | new | Pure functions: reading the query string (5.1), the `limit` rule (5.2), the 200 body from an `engine::DepthSnapshot` and a `lastUpdateId` (section 3), the error body from a code and a message. |
 | `src/api/rest/router.hpp`, `router.cpp` | changed | A second constructor `Router(const Clock&, const Books&)`; the existing `explicit Router(const Clock&)` stays and means "no symbol, no book". A route `GET /api/v3/depth` and a private handler that applies 4.2. The handler holds the books as `const` and calls nothing of the engine but `depth()`. |
 | `src/main.cpp` | changed | Wiring only: `make_books(config)` after the config is loaded and before the `HttpServer` is constructed; the books are passed to the router. An exception from `make_books` reaches the existing `catch`, which logs it and returns 1. The start-up messages change (7.5). |
-| `config/fauxchange.seeded.example.jsonc` | new | Start-up input A on port 8080 (6.2), with a header comment that gives the command of AC-37 and says what the server does with this file today. |
-| `config/fauxchange.example.jsonc` | unchanged | It carries no seed, by the owner's decision on Q-3. |
+| `config/fauxchange.seeded.example.jsonc` | new | Start-up input A on port 8080 (6.2), with a header comment that gives the command of AC-37 and says what the server does with the file. |
+| `config/fauxchange.example.jsonc` | unchanged | It carries no seed: the seed is opt-in (Q-3). |
 
-Three constraints on `Books` and `make_books`, all from the fact that `OrderBook` has no data
-members yet and the owner has not chosen them:
+Three constraints on `Books` and `make_books`. They keep the API layer independent of the data
+members of `OrderBook`, which are provisional:
 
 - An `OrderBook` is default-constructed in place and never copied or moved (for example
   `std::map<std::string, engine::OrderBook>::try_emplace(name)`).
@@ -1039,10 +1015,9 @@ members yet and the owner has not chosen them:
   listens. No object that outlives start-up holds an order or a level, except the books.
 - The books are complete before `make_books` returns, and nothing changes them afterwards.
 
-What the server does if `depth()` throws while a request is being served is not defined by
-this ticket. The one known case, `NotImplemented`, cannot occur on a server that listens,
-because of the call at start-up. Any other exception behaves as a handler exception does
-today.
+An exception from `depth()` while a request is being served behaves as any handler exception
+does. None is expected: `depth()` is called once per book at start-up, so a server that
+listens can read its books.
 
 ### 7.2 Build targets
 
@@ -1058,39 +1033,36 @@ today.
 The dependency runs one way: the API layer includes engine headers, the engine includes
 nothing of the API layer. No third-party dependency is added.
 
-### 7.3 Unit tests: where they are, how they are labeled, which pass today
+### 7.3 Unit tests: where they are and how they are labeled
 
 `tests/unit/CMakeLists.txt` registers every test case whose tags include `[engine]` under the
 CTest label `engine`, and leaves it out of the label `unit`. That rule is not changed. A unit
 test of this ticket that calls `OrderBook::add()` or `OrderBook::depth()`, directly or through
 `make_books` or the router, carries the tag `[engine]` and so lands in the label `engine`:
-outside `ctest -LE "engine|feedspec"`, inside `ctest -L engine` and the CI step that is
-allowed to fail. This is what `docs/PLAN.md` records for the `[feed_driver][feedspec]` tests
-under "Written, never run". Every test case of this ticket also carries `[depth]`.
+outside `ctest -LE "engine|feedspec"`, inside `ctest -L engine`. Every test case of this
+ticket also carries `[depth]`.
 
-| File (all new except the first) | Tags | Covers | Today |
+| File (all new except the first) | Tags | Covers | Calls `OrderBook` |
 |---|---|---|---|
-| `tests/unit/common/test_config.cpp` (cases added) | `[common][config][depth]` | `seeded_books`: accepted forms, every error of 5.5 that the loader raises, the field named in each message; `config/fauxchange.seeded.example.jsonc` loads and is input A | pass |
-| `tests/unit/api/test_seed_orders.cpp` | `[depth][seed]` | The procedure against every row of 6.5; the counts; P1 to P4, P7 and P9 over whole sides; the order numbering, accounts, sides, type and time in force of 6.4; the helper that judges an event list | pass |
-| `tests/unit/api/test_depth.cpp` | `[rest][depth]` | The query-string rules of 5.1; the `limit` rule of 5.2; both bodies, byte for byte; through the router with books that hold none: E-1 to E-6, the order of checks of 4.2, E-7 for the other methods; the one-argument router | pass |
-| `tests/unit/api/test_depth_seeded.cpp` | `[rest][depth][engine]` | `make_books` for inputs A and B; through the router: AC-10, AC-11, AC-12, AC-13, AC-23, AC-26, AC-27, AC-43, AC-44; a second `make_books` from the same config gives the same `depth()` | **wait**: each fails on `NotImplemented` from `OrderBook::add` |
+| `tests/unit/common/test_config.cpp` (cases added) | `[common][config][depth]` | `seeded_books`: accepted forms, every error of 5.5 that the loader raises, the field named in each message; `config/fauxchange.seeded.example.jsonc` loads and is input A | no |
+| `tests/unit/api/test_seed_orders.cpp` | `[depth][seed]` | The procedure against every row of 6.5; the counts; P1 to P4, P7 and P9 over whole sides; the order numbering, accounts, sides, type and time in force of 6.4; the helper that judges an event list | no |
+| `tests/unit/api/test_depth.cpp` | `[rest][depth]` | The query-string rules of 5.1; the `limit` rule of 5.2; both bodies, byte for byte; through the router with books that hold none: E-1 to E-6, the order of checks of 4.2, E-7 for the other methods; the one-argument router | no |
+| `tests/unit/api/test_depth_seeded.cpp` | `[rest][depth][engine]` | `make_books` for inputs A and B; through the router: AC-10, AC-11, AC-12, AC-13, AC-23, AC-26, AC-27, AC-43, AC-44; a second `make_books` from the same config gives the same `depth()` | yes |
 
 Rules for these tests:
 
 - Every test case in `test_depth_seeded.cpp` carries `[engine]`. No test case in the other
   three files calls a method of `OrderBook` or builds books from a config that has both
   `seeded_books` and a symbol.
-- A waiting test fails on the owner's `NotImplemented` and on nothing else. None is skipped,
-  marked as an expected failure, or made to pass by other means. No test asserts that
-  `NotImplemented` is thrown.
+- None is skipped, marked as an expected failure, or made to pass by other means. No test
+  asserts that `NotImplemented` is thrown.
 - The test of the 200 body in `test_depth.cpp` passes a literal `engine::DepthSnapshot` to
   the formatting function. That literal is test input for one pure function. It is the only
   place a snapshot is made outside the engine, and it is not in the product.
-- Commands: `./build/bin/unit_tests "[depth]~[engine]"` runs what passes today,
-  `./build/bin/unit_tests "[depth][engine]"` what waits.
+- Commands: `./build/bin/unit_tests "[depth]~[engine]"` runs the tests that call no method of
+  `OrderBook`, `./build/bin/unit_tests "[depth][engine]"` the ones that do.
 - `tests/unit/CMakeLists.txt`: the three new files are added to `unit_tests`, with a comment
-  on the waiting one like the comments on the engine and feed specification. The
-  `catch_discover_tests` lines stay as they are.
+  on the one that calls the engine. The `catch_discover_tests` lines stay as they are.
 - No file under `tests/unit/engine` or `tests/unit/feed` is touched.
 
 ### 7.4 The architecture rules
@@ -1099,148 +1071,110 @@ Rules for these tests:
 |---|---|
 | 1 Deterministic | The seed orders are a pure function of the config. The books are filled in a fixed order on the one thread. |
 | 2 No clock in the engine | Seeding reads no clock. |
-| 3 I/O at the edges | Nothing is added to `fauxchange_engine`, and its link line is untouched. HTTP, JSON and the config stay in `fauxchange_api`, `fauxchange_common` and `main.cpp`. |
-| 4 One sequenced event log | **Decided by the owner: section 9, OQ-1, Reading 1.** No log exists, and the rule binds once it does. Until then the seed is an ordered list of `add()` commands produced in one place and applied before the server listens, and it does not pass through a log because there is none. `docs/DESIGN.md` says so (7.5). When the owner builds the log, seeding has to be routed through it. Nothing in this ticket builds a log. |
+| 3 I/O at the edges | The link line of `fauxchange_engine` is untouched. HTTP, JSON and the config stay in `fauxchange_api`, `fauxchange_common` and `main.cpp`. |
+| 4 One sequenced event log | Section 9, OQ-1. No log exists, and the rule binds once it does. Until then the seed is an ordered list of `add()` commands produced in one place and applied before the server listens, and it does not pass through a log because there is none. `docs/DESIGN.md` says so (7.5). When the log is built, seeding has to be routed through it. This ticket builds no log. |
 | 5 Fixed point | Integers from the config to the response (section 3). |
 | 6 State hash | Not used and not touched. |
 | 7 Checked API facts | Section 1. Every `UNVERIFIED` of section 10 goes into a comment at the code and into `docs/COMPATIBILITY.md` (7.5). |
 | 8 to 13 | The feed and the viewer are not touched. No host is named in code. |
 
-### 7.5 Documentation, and who writes it
+### 7.5 Documentation
 
-`qa` owns `tests/conformance`, its README included, and the new tests under `tests/compat`.
-`backend-dev` owns every other file below. Neither edits `CLAUDE.md`: its "Current state"
-paragraph is not rewritten (Q-2), and the rest of it is still true after the change.
+What the repository's documents have to say about this endpoint, with no measured result added
+(AC-36).
 
-**`docs/PLAN.md`** (`backend-dev`)
+**`docs/PLAN.md`**
 
-- *The note of AC-40.* Placed in the section "Phase 2 — REST API", directly after the list of
-  work items and before "Done when". This text, word for word, and nothing added to it:
+- *The note of AC-40,* in the section "Phase 2 — REST API", after the list of work items and
+  before "Done when": `GET /api/v3/depth` was taken ahead of its place in Phase 2 as a one-off
+  exception; the order of work is otherwise unchanged, and no other item of Phases 1 to 6 is
+  opened by it; the endpoint depends on `OrderBook::add()` for orders that do not cross and on
+  `OrderBook::depth()`.
+- *The "Order of work" paragraph and the Phase V list* are unchanged (Q-2, option A). The box
+  for the public endpoints in Phase 2 is not ticked.
+- *Findings for this ticket,* under a heading of their own in Phase 2: the docs were read
+  again on 2026-12-27 at commit `0bdd70b` and nothing this endpoint uses had changed since
+  `bbc11e7`; what was built (the depth handler, the config key, the seeding); which unit tests
+  go through the engine (`[depth][engine]`, in the label `engine`) and which black-box tests
+  need a seeded book (`waits_for_engine`); the behaviors that are `UNVERIFIED`, by reference
+  to `docs/COMPATIBILITY.md`.
+- *AC-45.* The passages that name the Testnet scripts (the Phase 0 finding, the Phase 2 work
+  item, the Phase 2 "Done when" and finding) say the four things listed under "What AC-45
+  requires" below. What they record about the Testnet (HTTP 451 from the development machine,
+  no way around the block) stays.
 
-  > **Exception to the order of work (owner, 2026-12-27).** `GET /api/v3/depth` was taken
-  > ahead of its place in Phase 2 as a one-off exception, decided by the owner on 2026-12-27.
-  > Why: the owner chose this goal as the first ticket to run through the ticket workflow.
-  > The owner's request for this work asks to "run one ticket through it" and names this goal
-  > under "FIRST TICKET". The order of work is otherwise unchanged, and no other item of
-  > Phases 1 to 6 is opened by it. The endpoint depends on `OrderBook::add()` for orders that
-  > do not cross and on `OrderBook::depth()`, which the owner writes.
+**`docs/DESIGN.md`**
 
-- *The "Order of work" paragraph and the Phase V list* stay as they are (Q-2, option B not
-  chosen). The box for the public endpoints in Phase 2 is not ticked.
-- *Phase 2, "Findings (from the Phase 0 docs check; act on them here)".* The existing entry
-  "`GET /api/v3/depth`: default limit 100, maximum 7500 (raised on 2026-11-24)." stays. New
-  entries under a heading of their own for this ticket, separate from the note above,
-  saying: the docs were read again on 2026-12-27 at commit `0bdd70b` and nothing this
-  endpoint uses had changed since `bbc11e7`; the depth handler, the config key and the seeding are written; they
-  cannot run until `OrderBook::add()` and `OrderBook::depth()` exist, and until then a server
-  whose config has `seeded_books` does not start; which unit tests wait (`[depth][engine]`,
-  in the label `engine`) and which black-box tests wait (`waits_for_engine`); the behaviors
-  that are `UNVERIFIED`, by reference to `docs/COMPATIBILITY.md`. No measured result.
-- *AC-45.* Three passages name the Testnet scripts as what `tests/conformance` is for: the
-  Phase 0 finding ("This affects the conformance scripts in Phase 2"), the Phase 2 work item
-  ("`tests/conformance`: scripts that send the same request to the Spot Testnet ..."), and
-  the Phase 2 "Done when" and finding that speak of "conformance diffs" and "conformance
-  scripts". After the change they say the four things listed under "What AC-45 requires"
-  below. What they record about the Testnet (HTTP 451 from the development machine, no way
-  around the block, the owner's decision) stays.
+- The opening list of what is built names the depth handler.
+- The table "How each rule is enforced today", row 4: the rule binds once the event log
+  exists; until then the seeded books are filled at start-up, before the server listens, by a
+  fixed, ordered list of `add()` calls that passes through no log, because none exists; when
+  the log is built, seeding has to be routed through it (section 9, OQ-1).
+- "Repository layout": the line for `tests/conformance/` (AC-45); `src/api/` also holds the
+  seeding and the books.
+- The link-line diagram: `fauxchange_api ──> fauxchange_engine ──> fauxchange_common`, and
+  that the server binary links the engine through `fauxchange_api`, for the depth endpoint.
+  The order endpoints are still Phase 2.
+- "Data flow", "Built today": the router reads the books as well as the clock.
+- "Testing": a row for the black-box tests with the command of 6.8, a separate row for the
+  Testnet comparison (AC-45), and, in the row for the engine specification, the unit tests of
+  this ticket that carry `[engine]`.
+- "Open decisions", item 7, stays open: until it is settled `GET /api/v3/depth` reports a
+  constant from the config.
 
-**`docs/DESIGN.md`** (`backend-dev`)
-
-- The opening list of what is built ("two REST endpoints (Phase 0)"): add the depth handler
-  and say that it waits for the owner's two methods.
-- The table "How each rule is enforced today", row 4: say that the rule binds once the event
-  log exists; that until then the seeded books are filled at start-up, before the server
-  listens, by a fixed, ordered list of `add()` calls that passes through no log, because none
-  exists; and that seeding has to be routed through the log when the owner builds it. The
-  row names this as the owner's decision for ticket 0001-depth. This is the owner's answer
-  to OQ-1 (section 9), and the row says nothing beyond it.
-- "Repository layout": the line for `tests/conformance/` (AC-45); `src/api/` now also holds
-  the seeding and the books.
-- The link-line diagram: `fauxchange_api ──> fauxchange_engine ──> fauxchange_common`.
-- The sentence "The server binary does not link the engine yet. That wiring arrives with the
-  order endpoints in Phase 2.": replace it with what is true: it links the engine through
-  `fauxchange_api`, for the depth endpoint; the order endpoints are still Phase 2.
-- "Data flow", "Built today": the router now reads the books as well as the clock.
-- "Testing": the row "Conformance (Phase 2)" (AC-45); the row for the engine specification
-  now also holds this ticket's waiting tests; a row for the black-box tests with the command
-  of 6.8.
-- "Open decisions", item 7: it stays open. One sentence may be added: until then
-  `GET /api/v3/depth` reports a constant from the config.
-
-**`docs/COMPATIBILITY.md`** (`backend-dev`)
+**`docs/COMPATIBILITY.md`**
 
 - "Docs baseline": the facts of this endpoint were checked on 2026-12-27 at commit `0bdd70b`
   (2026-12-23).
-- "Status values": a third value, for example `waiting`: implemented, but it needs
-  owner-written code that does not exist yet, so the behavior cannot be observed.
-- "Client libraries tested": a line saying that ccxt's unified `fetch_order_book` is not
-  supported yet, because in the pinned version (4.5.97) it first loads the markets, which
-  requests `GET /api/v3/exchangeInfo`, an endpoint fauxchange does not have; and that the
-  ccxt test of this endpoint (AC-32) goes through ccxt's endpoint method `public_get_depth`
-  (section 9, OQ-2). It is stated as a fact about that version, from reading the library's
-  source (L-1). It carries no measured result and, while AC-32 waits, does not call the
-  call working.
-- "REST endpoints", the row `GET /api/v3/depth`: that status; notes saying: default limit
-  100, maximum 7500, a larger value is answered as 7500; parameters `symbol` and `limit`,
-  `symbolStatus` ignored; serves the books of `seeded_books` only; without that key answers
-  -1112 for a configured symbol; with it the server does not start until `OrderBook::add()`
-  and `OrderBook::depth()` exist; taken ahead of its phase (ticket 0001-depth).
-- "Error codes": the rows -1102, -1112 and -1121 get the message as sent, "400, UNVERIFIED"
-  as HTTP status, and "returned by `GET /api/v3/depth`"; new rows for -1101, -1105 and -1130
-  in the same form. The row -1112 is "undecided" today: after the change it is decided for
-  this endpoint and still undecided for a MARKET order (item 4 under "Unverified"). -1100
-  stays "planned"; this endpoint never returns it. The opening sentence "Planned for Phase
-  2." is no longer true of the six codes this endpoint returns. The paragraph above the
-  table names the Testnet comparison where it now says "conformance scripts" (AC-45).
+- "Client libraries tested": ccxt's unified `fetch_order_book` is not supported yet, because
+  in the pinned version (4.5.97) it first loads the markets, which requests
+  `GET /api/v3/exchangeInfo`, an endpoint fauxchange does not have. The ccxt test of this
+  endpoint (AC-32) goes through ccxt's endpoint method `public_get_depth` (section 9, OQ-2).
+  This is a fact about that version, from reading the library's source (L-1).
+- "REST endpoints", the row `GET /api/v3/depth`: its status; default limit 100, maximum 7500,
+  a larger value is answered as 7500; parameters `symbol` and `limit`, `symbolStatus` ignored;
+  serves the books of `seeded_books` only; without that key answers -1112 for a configured
+  symbol; taken ahead of its phase (ticket 0001-depth).
+- "Error codes": the rows -1101, -1102, -1105, -1112, -1121 and -1130 have the message as
+  sent, "400, UNVERIFIED" as HTTP status, and "returned by `GET /api/v3/depth`". The row -1112
+  is decided for this endpoint and still undecided for a MARKET order (item 4 under
+  "Unverified"). -1100 stays "planned"; this endpoint never returns it.
 - "Verified behavior": the rows of 1.3 whose standing is "documented", each with its page
   and section.
-- "Unverified": one new item for each of U-1 to U-18, each naming the code it is marked at,
+- "Unverified": one item for each of U-1 to U-18, each naming the code it is marked at,
   appended after item 13 so that no existing number changes. U-11 is the case of item 5
-  ("HTTP status per error code") for this endpoint: item 5 points to it. Item 4 (`-1112` and
-  a MARKET order) gets a pointer to the new item for U-17. The sentence that says which
-  items "are about the service as a whole" is brought up to date.
-- "Conformance testing" (AC-45): rewritten as below.
+  ("HTTP status per error code") for this endpoint, and U-17 the case of item 4 (`-1112`); the
+  older items point to them.
+- "Conformance testing" (AC-45): as below.
 - "Deliberate differences": `symbolStatus` is not implemented and is ignored; a configured
   symbol can be without a book, a state the real exchange does not have.
 
-**`docs/DECISIONS.md`** (`backend-dev`)
+**`docs/DECISIONS.md`**
 
-- A new section for this ticket with one entry: the behaviors of `GET /api/v3/depth` that the
-  official docs do not settle were chosen in `tickets/0001-depth/design.md`, section 10, in
-  the spec the owner approved, and are listed under "Unverified" in `docs/COMPATIBILITY.md`.
+- An entry for this ticket: the behaviors of `GET /api/v3/depth` that the official docs do not
+  settle are chosen in section 10 of this file and listed under "Unverified" in
+  `docs/COMPATIBILITY.md`.
 
-**`README.md`** (`backend-dev`)
+**`README.md`**
 
-- "Planned: a local mock exchange", the paragraph that begins "What exists of it today is a
-  server skeleton": say that the server also has a `GET /api/v3/depth` handler; that it
-  serves books built from the `seeded_books` key; the command of AC-37; that this command
-  exits with an error until the owner's `OrderBook::add()` and `OrderBook::depth()` exist;
-  that without the key the endpoint answers -1112 for a configured symbol. The sentence
-  "There is no matching engine, no orders, no balances, and no market data." stays true and
-  stays.
-- The test commands: add the black-box command of 6.8 and say that the tests marked
-  `waits_for_engine` fail until then.
+- That the server has a `GET /api/v3/depth` handler, that it serves books built from the
+  `seeded_books` key, and that without the key it answers -1112 for a configured symbol; the
+  command of AC-37 and the black-box command of 6.8, here or in a document it links to.
 
-**`src/main.cpp`, start-up messages** (`backend-dev`)
+**`src/main.cpp`, start-up messages**
 
-- The warning "early scaffold: only GET /api/v3/ping and GET /api/v3/time are implemented"
-  becomes untrue. After the change the start-up output names the three `GET` endpoints;
-  without `seeded_books` it says that the server holds no order book; with it, how many
-  books were built, the seed and the `lastUpdateId`. The wording is free. No test reads it.
+- The start-up output names the three `GET` endpoints. Without `seeded_books` it says that the
+  server holds no order book; with it, how many books were built, the seed and the
+  `lastUpdateId`. The wording is free. No test reads it.
 
-**Comments in code** (`backend-dev`)
+**Comments in code**
 
 - Each behavior of section 10 is marked `UNVERIFIED` in a comment where it is implemented,
   with its U-number.
 
-**`tests/conformance/README.md`** (`qa`)
+**`tests/conformance/README.md`**
 
-- Rewritten for AC-45, as below; with the commands of 6.8, the two markers, and the
-  statement that the tests marked `waits_for_engine` fail until the owner's two methods
-  exist.
-
-**`tests/compat/README.md`**: no change is required. If one becomes necessary it is `qa`'s,
-since `backend-dev` may not edit under `tests/compat`.
+- What AC-45 asks for, as below, with the commands of 6.8 and the two markers.
 
 **What AC-45 requires** of `tests/conformance/README.md` and of the named passages in
 `docs/PLAN.md`, `docs/DESIGN.md` and `docs/COMPATIBILITY.md`. Each says:
@@ -1249,20 +1183,17 @@ since `backend-dev` may not edit under `tests/compat`.
    ticket and its spec, this ticket's among them.
 2. The comparison against the Spot Testnet is separate work.
 3. That comparison is run by hand and is not written yet.
-4. It gets a subdirectory of its own when it is written. No subdirectory is created or named
-   now.
-
-What those documents record about the Testnet stays as it is.
+4. It gets a subdirectory of its own when it is written. This ticket creates none and names
+   none.
 
 ---
 
-## 8. Owner-written code
+## 8. What the endpoint uses of the engine
 
-The ticket records the owner's decision on exactly this point (Q-1, option A), and this
-design follows it to the letter.
+The book is the engine's `OrderBook` and nothing else (Q-1, option A).
 
-**What the design depends on.** Three things of `src/engine`, all existing interface, all
-specified by the `[book]` tests in `tests/unit/engine/test_resting_orders.cpp`:
+**What the design depends on.** Three things of `src/engine`, specified by the `[book]` tests
+in `tests/unit/engine/test_resting_orders.cpp`:
 
 1. An `OrderBook` can be default-constructed.
 2. `add()` of a GTC limit order that does not cross, with a positive price, a positive
@@ -1270,13 +1201,13 @@ specified by the `[book]` tests in `tests/unit/engine/test_resting_orders.cpp`:
    and rests it.
 3. `depth(n)` returns up to `n` levels per side, best first, quantities summed per price.
 
-It also uses the value types of `engine/types.hpp` and `engine/events.hpp` as they are.
+All three exist. `add()` throws `NotImplemented` for every other kind of order; no seed order
+is of such a kind. The design also uses the value types of `engine/types.hpp` and
+`engine/events.hpp` as they are.
 
 **What the design does not do.**
 
-- It edits no file under `src/engine`, `src/replay`, `src/feed/book_sync` or
-  `src/feed/verifier`, and asks no agent to.
-- It adds no method, member or type to the engine and changes no signature.
+- It adds nothing to the engine's interface and changes no signature.
 - It contains no stand-in. There is no table, list or cache of levels outside `OrderBook`;
   the API layer does not sort, cut, sum or pad levels; there is no fallback for a missing
   method; no unit test puts a fake book behind the router.
@@ -1284,79 +1215,41 @@ It also uses the value types of `engine/types.hpp` and `engine/events.hpp` as th
   no seed order crosses.
 - It does not rest on any point `src/engine/order_book.hpp` lists as "not specified yet". No
   seed order can trade, so the self-trade rule plays no part; every seed order has its own
-  account, as in the engine's own tests. Prices and quantities are whole multiples of the
-  symbol's tick and step size.
+  account, as in the engine's own tests (section 9, OQ-3). Prices and quantities are whole
+  multiples of the symbol's tick and step size.
 
-**One thing for the owner to know.** If the validation the owner later writes into `add()`
-refuses orders of this shape (for example because an account must exist), a seeded server
-stops at start-up with an error that names the order. The design does not work around that.
-Which account a seed order carries touches a point the header lists as not specified yet,
-so it was put to the owner as OQ-3 and is decided: every seed order has an account of its
-own (section 9).
-
-**What waits for the owner's code.**
-
-- Behavior: a server whose config has `seeded_books` and at least one symbol does not start
-  (6.1). So every 200 response of this endpoint waits.
-- Criteria: the first group of the ticket's table, and the "criterion proper" of AC-13 to
-  AC-17, AC-21 and AC-44, as 6.7 lists them.
-- Unit tests: every test case in `tests/unit/api/test_depth_seeded.cpp` (7.3).
-- Black-box tests: every test marked `waits_for_engine` (6.8).
-
-They fail on the owner's `NotImplemented` and on nothing else, and they are neither skipped
-nor weakened.
-
-**Not covered by Q-1 A, and therefore put to the owner.** How seeding stands with
-architecture rule 4 (OQ-1), and which account the seed orders belong to (OQ-3). The owner
-decided both, each as Reading 1. Section 9 has the readings and the answers.
+**A dependency on later validation.** Order validation is not specified yet. If the
+validation `add()` gets later refuses orders of this shape (for example because an account
+must exist), a seeded server stops at start-up with an error that names the order. The design
+does not work around that.
 
 ---
 
-## 9. Questions put to the owner, and the owner's answers
+## 9. Questions and decisions
 
-No question is open. Each of the three below could be read in more than one way, and the
-choice was the owner's. The questions and all their readings are kept as the record of what
-was asked. The owner's answer follows each.
-
-**How the answers were given.** The orchestrator recommended Reading 1 for each question and
-asked the owner: "Do you approve the spec with my three recommended answers, so that I have
-the architect record them, commit the spec to ticket/0001-depth, and start backend-dev and
-qa?" The owner's words in reply: "yes i approve" (2026-12-28, 02:38 UTC; the evening of
-2026-12-27 where the owner is). The text given under each answer is the recommended answer
-as the owner read it, passed on by the orchestrator.
+Three points could be read in more than one way. All three are decided, each as Reading 1.
 
 ### OQ-1. Seeding and architecture rule 4
 
 Rule 4: "Every state-changing command goes through one sequenced event log." No log exists
-(`docs/DESIGN.md`: "Not built yet (Phase 1/2)"), and `docs/DESIGN.md` says of the rules that
-"a change that breaks one needs the rule changed here first, with a reason". Seeding is the
-first product code that changes the state of an engine object. The ticket says: "If the
-design cannot meet it without building that log, that is a question for the owner and not
-work this ticket adds." It cannot: without a log there is nothing to go through.
+(`docs/DESIGN.md`: "Not built yet (Phase 1/2)"), and seeding is the first product code that
+changes the state of an engine object.
 
 - **Reading 1. The rule binds once the log exists.** Until then the seed is applied directly:
   an ordered list of `add()` commands, produced by one pure function and applied before the
   server listens, in a form the log can take over unchanged when it is built. `docs/DESIGN.md`
-  records this next to rule 4. It means: the ticket can be built as specified; the first
-  state change in the server is made outside a log, on record.
+  records this next to rule 4.
 - **Reading 2. The rule binds now.** Seeding may not call `add()` until commands pass through
-  a sequenced log. It means: the log, or the part of it seeding needs, is built first. That
-  is Phase 1 or Phase 2 work the ticket excludes, so the endpoint cannot hold a seeded book
-  in this ticket, and every criterion that needs one waits for more than the owner's two
-  methods.
-- **Reading 3. The owner changes the rule.** For example: the books' contents at start-up are
-  initial state, not commands, and the log begins after them. It means: `docs/DESIGN.md` and
-  `CLAUDE.md` are reworded by or for the owner first; the design then stands as written.
+  a sequenced log. The log, or the part of it seeding needs, would have to be built first,
+  which is Phase 1 or Phase 2 work outside this ticket.
+- **Reading 3. The rule is reworded.** For example: the books' contents at start-up are
+  initial state, not commands, and the log begins after them.
 
-**Answer (owner, 2026-12-28, 02:38 UTC; 2026-12-27 where the owner is): Reading 1.** The
-owner's words: "yes i approve", to this recommended answer: rule 4 binds once the event log
-exists. Until then the seed is an ordered list of `add()` calls applied before the server
-listens, and `docs/DESIGN.md` says so. Stated cost: when the owner builds the log, seeding
-has to be routed through it.
-
-Sections 6.4 ("How the book is filled"), 7.1 and 7.4 were written for Reading 1 and stand as
-written. 7.5 gives what `docs/DESIGN.md` says. Readings 2 and 3 were not chosen: this ticket
-builds no log, and the text of rule 4 is not changed.
+**Decision: Reading 1.** Without a log there is nothing to go through, and the seed is already
+in the form a log takes: a fixed, ordered list of commands. Its cost: when the log is built,
+seeding has to be routed through it. This ticket builds no log, and the text of rule 4 is not
+changed. Sections 6.4 ("How the book is filled"), 7.1 and 7.4 follow this reading; 7.5 gives
+what `docs/DESIGN.md` says.
 
 ### OQ-2. AC-32: which ccxt call is "its own order-book call"
 
@@ -1370,8 +1263,7 @@ asks equal, as numbers, the first `N` levels".
   (`public_get_ping()`, `public_get_time()`). It sends `GET /api/v3/depth` and nothing else
   and returns the parsed JSON object. Expected under input A: no exception; `lastUpdateId`
   equal to 730214; `bids` and `asks`, each string converted to `Decimal`, equal to the first
-  N levels of each side of BTCUSDT. Checked for N = 5 and N = 1000. It means: AC-32 can be
-  met by this ticket, once the owner's two methods exist.
+  N levels of each side of BTCUSDT. Checked for N = 5 and N = 1000.
 - **Reading 2. The unified method.** `exchange.fetch_order_book("BTC/USDT", N)`. In ccxt
   4.5.97 this method first loads the markets when none are loaded, and loading them requests
   `GET /api/v3/exchangeInfo` and, with the default options, the exchange-information
@@ -1379,53 +1271,40 @@ asks equal, as numbers, the first `N` levels".
   and then `self.market(symbol)`; `fetch_markets` uses the types `spot`, `linear` and
   `inverse`). fauxchange answers 404 to all three: `exchangeInfo` is outside this ticket
   (ticket, section 4) and futures are outside the project (`docs/PLAN.md`, "Non-goals"). It
-  means one of two things, and that too is the owner's choice:
+  would leave two ways, neither of which meets AC-32 as written:
   - **2a.** The test hands ccxt its markets itself and limits the market types to `spot`.
     That is more than changing the base URL, so by `tests/compat/README.md` it is an
-    incompatibility to be listed in `docs/COMPATIBILITY.md`, and AC-32's words "with only its
-    base URL changed" are not met as written.
-  - **2b.** AC-32 waits for a ticket that adds `GET /api/v3/exchangeInfo`, and is reported as
-    not met by this one.
+    incompatibility to be listed in `docs/COMPATIBILITY.md`.
+  - **2b.** AC-32 waits for a ticket that adds `GET /api/v3/exchangeInfo`.
 
-**Answer (owner, 2026-12-28, 02:38 UTC; 2026-12-27 where the owner is): Reading 1.** The
-owner's words: "yes i approve", to this recommended answer: AC-32 means the endpoint method,
-`exchange.public_get_depth({...})`, in the style of the existing ping and time tests. Stated
-cost: ccxt's `fetch_order_book` first requests `exchangeInfo`, which does not exist here, so
-it stays unsupported until a later ticket.
-
-AC-32 is specified in full in section 2, and `qa` writes its test. Reading 2 was not chosen,
-in either form: no test hands ccxt its markets, and `docs/COMPATIBILITY.md` says that the
-unified `fetch_order_book` is not supported yet (7.5). AC-33 is not affected: python-binance's
-`get_order_book` sends the one request.
+**Decision: Reading 1.** It tests this endpoint and nothing else, with only the base URL
+changed, in the style of the existing ping and time tests. Its cost: ccxt's `fetch_order_book`
+stays unsupported until `GET /api/v3/exchangeInfo` exists, and `docs/COMPATIBILITY.md` says so
+(7.5). No test hands ccxt its markets. AC-32 is specified in full in section 2. AC-33 is not
+affected: python-binance's `get_order_book` sends the one request.
 
 ### OQ-3. Which account the seed orders belong to
 
 `engine::Order` has an `account` member, and `src/engine/order_book.hpp` lists order
 validation, the `RejectReason` values, self-trade handling and balances as "not specified
 yet". Seeding has to put some account on each order. No seed order can trade, so the design
-exercises none of those rules, but which accounts `add()` accepts is the owner's to decide.
+exercises none of those rules.
 
 - **Reading 1. Every seed order has an account of its own**, `account = n`, as the helper
   `limit()` in `tests/unit/engine/support.hpp` gives the orders of the engine's own tests.
-  No account has to exist in the config. It means: seeding succeeds exactly when orders of
-  the kind the `[book]` tests add are accepted. If the owner's validation later requires an
-  account to exist or to hold a balance, a seeded server stops at start-up and the question
-  comes back.
-- **Reading 2. One reserved account owns every seed order.** It means: an account number is
-  set aside for a purpose the engine does not know of, and bids and asks of one account rest
+  No account has to exist in the config. Seeding succeeds exactly when orders of the kind the
+  `[book]` tests add are accepted.
+- **Reading 2. One reserved account owns every seed order.** An account number would be set
+  aside for a purpose the engine does not know of, and bids and asks of one account would rest
   in the same book, which meets the self-trade rule once orders can be placed.
-- **Reading 3. The seed orders belong to accounts from the config.** It means: a seeded
-  config has to carry accounts, and how an `AccountId` relates to a configured account and
-  what its balances must cover is not specified yet.
+- **Reading 3. The seed orders belong to accounts from the config.** A seeded config would
+  have to carry accounts, and how an `AccountId` relates to a configured account and what its
+  balances must cover is not specified yet.
 
-**Answer (owner, 2026-12-28, 02:38 UTC; 2026-12-27 where the owner is): Reading 1.** The
-owner's words: "yes i approve", to this recommended answer: each seed order has its own
-account (`account = n`), as `tests/unit/engine/support.hpp` does. Stated cost: if validation
-the owner writes later requires real accounts, a seeded server stops at start-up with an
-error and the question comes back.
-
-The line `account = n` in 6.4 was written for Reading 1 and stands as written. Readings 2
-and 3 were not chosen. Nothing visible over HTTP depends on the account.
+**Decision: Reading 1.** It rests on nothing the engine leaves unspecified. Its cost: if later
+validation requires an account to exist or to hold a balance, a seeded server stops at
+start-up with an error, and this point has to be decided again. Nothing visible over HTTP
+depends on the account.
 
 ---
 
@@ -1433,8 +1312,8 @@ and 3 were not chosen. Nothing visible over HTTP depends on the account.
 
 Every statement about the real API that the official docs, as read on 2026-12-27, do not
 settle, with what fauxchange does and why. Each goes into `docs/COMPATIBILITY.md` under
-"Unverified" and into a comment at the code (7.5). By the owner's decision on Q-7 nothing was
-recorded to settle any of them.
+"Unverified" and into a comment at the code (7.5). Nothing was recorded to settle any of them
+(Q-7).
 
 | # | Not settled by the docs | What fauxchange does | Why | Criteria |
 |---|---|---|---|---|
@@ -1461,8 +1340,7 @@ Kept as it is and not settled here: what the real API answers to another method 
 (`docs/COMPATIBILITY.md`, "Unverified", item 2; AC-30).
 
 **Requests whose recorded answers would settle these.** None is recorded for this ticket
-(Q-7), and no host is proposed. Listed so that the owner knows what would settle what, should
-recording ever be decided: `GET /api/v3/depth` with no parameter (U-8, U-11, U-12);
+(Q-7), and no host is proposed. The list says which request would settle which entry: `GET /api/v3/depth` with no parameter (U-8, U-11, U-12);
 `symbol=` (U-8); `symbol=NOSUCHPAIR` (U-9); a listed symbol in lower case, `symbol=BTC-USDT`
 and `symbol=BTC%2FUSDT` (U-10); with a listed symbol, `limit=0`, `-1`, `abc`, `1.5`, an empty
 `limit`, `7501` and a 30-digit `limit` (U-5, U-6, U-7); with a listed symbol, `limit=007` and

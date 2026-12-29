@@ -2,23 +2,26 @@
 
 // The sync state machine: the one place that says whether the local book can be trusted.
 //
-// OWNER-WRITTEN. The bodies in sync_state_machine.cpp are placeholders that throw
-// NotImplemented. The behavior is specified by tests/unit/feed/test_sync_state_machine.cpp.
+// The behavior is specified by tests/unit/feed/test_sync_state_machine.cpp.
 //
 // The machine is pure: events in, state out. It does no I/O and reads no clock. The driver
 // (src/feed/feed_driver.cpp) turns what happens into events and feeds them in; readers such as
 // the viewer only ever call state() or trustworthy().
 //
-// Transitions the tests specify (blank cells are not specified):
+// The transitions. A * marks a cell the tests do not specify:
 //
-//   from \ event     BookSynced  GapDetected  ConnectionLost  VerificationFailed  ResyncStarted
-//   INITIALIZING     SYNCED                   INITIALIZING    INITIALIZING        INITIALIZING
-//   SYNCED           SYNCED      OUT_OF_SYNC  OUT_OF_SYNC     OUT_OF_SYNC         RESYNCING
-//   OUT_OF_SYNC                  OUT_OF_SYNC  OUT_OF_SYNC     OUT_OF_SYNC         RESYNCING
-//   RESYNCING        SYNCED                   OUT_OF_SYNC                         RESYNCING
+//   from \ event  BookSynced    GapDetected    ConnectionLost  VerificationFailed  ResyncStarted
+//   INITIALIZING  SYNCED        INITIALIZING*  INITIALIZING    INITIALIZING        INITIALIZING
+//   SYNCED        SYNCED        OUT_OF_SYNC    OUT_OF_SYNC     OUT_OF_SYNC         RESYNCING
+//   OUT_OF_SYNC   OUT_OF_SYNC*  OUT_OF_SYNC    OUT_OF_SYNC     OUT_OF_SYNC         RESYNCING
+//   RESYNCING     SYNCED        OUT_OF_SYNC*   OUT_OF_SYNC     OUT_OF_SYNC*        RESYNCING
 //
-// OUT_OF_SYNC is also the request for a resync: whenever the driver sees that state it
-// restarts the documented procedure and reports ResyncStarted.
+// The * cells take the safe answer. BookSynced from INITIALIZING or RESYNCING is the only way
+// into SYNCED, so a book known to be wrong is never trusted again without a resync.
+//
+// OUT_OF_SYNC is also the request for a resync: the driver restarts the documented procedure
+// and reports ResyncStarted, at once for a gap or a failed check, and on the next connection
+// for a lost or stalled stream.
 
 #include "feed/sync_state.hpp"
 
@@ -52,7 +55,7 @@ class SyncStateMachine {
   void on(SyncEvent event);
 
  private:
-  // The owner adds the data members in Phase V.
+  SyncState state_ = SyncState::Initializing;
 };
 
 }  // namespace fauxchange::feed

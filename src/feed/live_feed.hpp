@@ -12,8 +12,8 @@
 // Readers call view() from any thread and get the latest published FeedView. They never
 // wait on the feed, and the feed never waits on them.
 //
-// LiveFeed needs BookSync and the verifier, which the project owner writes in Phase V. Until
-// then missing_owner_code() says what is missing and start() must not be called.
+// LiveFeed runs on BookSync and the verifier. If a part of them throws NotImplemented,
+// missing_code() says which, and start() must not be called.
 
 #include "common/clock.hpp"
 #include "feed/feed_config.hpp"
@@ -49,9 +49,9 @@ class LiveFeed {
   /// The latest published view. Never null. Any thread.
   [[nodiscard]] std::shared_ptr<const FeedView> view() const;
 
-  /// Empty when BookSync and the verifier are implemented. Otherwise the message of the
-  /// first NotImplemented they raise.
-  [[nodiscard]] static std::string missing_owner_code();
+  /// Empty when BookSync and the verifier are implemented, as they are now. Otherwise the
+  /// message of the first NotImplemented they raise.
+  [[nodiscard]] static std::string missing_code();
 
  private:
   class Impl;

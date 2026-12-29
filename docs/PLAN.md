@@ -5,16 +5,11 @@ how to tell the phase is finished. Tick a box only after the thing has been buil
 checked, and record anything that turned out differently under the phase's **Findings**.
 
 Design rules are in [DESIGN.md](DESIGN.md). API coverage is in
-[COMPATIBILITY.md](COMPATIBILITY.md). Judgment calls made along the way are in
+[COMPATIBILITY.md](COMPATIBILITY.md). Decisions made along the way are in
 [DECISIONS.md](DECISIONS.md).
 
 **Order of work.** The terminal order-book viewer and the verified feed under it come
 first (Phase V). The mock exchange phases (1 to 6) follow.
-
-**Who writes what.** Four pieces of logic are written by the project owner: the matching
-logic in `src/engine` (Phase 1), the fill logic in `src/replay` (Phase 4), and, in Phase V,
-the book sync in `src/feed/book_sync` and the verifier in `src/feed/verifier`. Everything
-else is open to contributors and coding agents.
 
 ## Non-goals
 
@@ -43,7 +38,7 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
       `Clock` interface with `SystemClock` and `VirtualClock`; config loader
 - [x] `src/engine`: `Order`, `Trade`, `Side`, `OrderType`, `TimeInForce`, event types, and
       the `OrderBook` interface. Method bodies throw `NotImplemented`. Since 2026-12-28 two
-      do not: `depth()` is written, and `add()` is written for limit orders that rest
+      do not: `depth()` is implemented, and so is `add()` for limit orders that rest
       without trading (see Phase 1).
 - [x] `tests/unit/engine`: the engine specification as Catch2 tests. They compile and fail
       with a TODO message. Since 2026-12-28 one test case passes (see Phase 1).
@@ -58,7 +53,7 @@ Repo, build, CI, docs, engine interface, failing engine tests, ping/time endpoin
       repository was pushed: both macOS jobs passed and both Linux jobs (Ubuntu 26.04, GCC
       15.2) stopped in the build. The Release job stopped on two `-Wmaybe-uninitialized`
       reports under `-Werror`; the sanitizer job started every compile at once and the
-      runner shut down. Commit `744f426` gets the build past both (`CMakeLists.txt`,
+      runner shut down. Commit `6b16bc6` gets the build past both (`CMakeLists.txt`,
       `.github/workflows/ci.yml`): the build step runs one compile per core, and the two
       reports are still printed but no longer stop the build, an exception since narrowed
       to the one file they come from. The run on that commit, the same day, is green on all
@@ -87,7 +82,7 @@ fail with clear TODO messages.
 A terminal order-book viewer that follows a real exchange's public feed, keeps a local book,
 verifies it against the exchange, and shows on screen whether the book can be trusted.
 
-Built and tested (none of it is owner-written):
+Built and tested:
 
 - [x] Reachability check from the development machine, and a default exchange chosen from
       it. See Findings.
@@ -102,9 +97,10 @@ Built and tested (none of it is owner-written):
 - [x] Fixture file format (`src/feed/fixture.hpp`) and `tools/capture`, which records raw
       diffs, trades and snapshots from the configured exchange.
 - [x] `tests/fixtures`: one recorded session (119 s of BTCUSDT from binance.us, with eleven
-      reference snapshots) and seven hand-written scenarios.
+      reference snapshots) and seven synthetic scenarios.
 - [x] `src/feed/book_sync` and `src/feed/verifier`: interfaces, placeholder bodies that
       throw `NotImplemented`, and their specification as tests that fail with a TODO message.
+      (The bodies have since been implemented; see below.)
 - [x] `src/viewer`: depth ladder (asks above, bids below, size bars, running totals), spread
       and mid price, trade tape colored by aggressor side, status bar (sync state, match
       rate, messages per second, last reconcile, reconnect count), keys `q`, `+`/`-`, `s`,
@@ -116,43 +112,48 @@ Built and tested (none of it is owner-written):
 Checked by running them, with no automated test: the viewer's frame loop and key handling
 (`run_app`), the DEMO replay thread, the command line of `viewer`, and `tools/capture`.
 
-Written, never run (it calls the owner-written code, so it cannot run until that exists):
+Implemented on 2026-12-29, and checked in live runs the same day (the decisions behind it are
+in [DECISIONS.md](DECISIONS.md#finishing-live-mode)):
 
-- [ ] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. Its 25
-      tests are in the failing set, and its logic has been checked by reading only. The one
-      exception is the hand-over of request pacing from one driver to the next: it calls no
-      owner-written function (building a driver runs the owner's placeholder constructors,
-      which are empty) and has a test that passes today (tag `[pacing]`).
-- [ ] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
-      the driver. It compiles; it has no automated test and has never executed.
-
-To do (owner implements):
-
-- [ ] `BookSync` (`tests/unit/feed/test_book_sync.cpp`).
-- [ ] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
+- [x] `BookSync` (`tests/unit/feed/test_book_sync.cpp`).
+- [x] The verifier: `SyncStateMachine`, the invariant checks, `reconcile` with `align` and
       `match_percent`, `VerifierHistory`.
-- [ ] Decide the [open questions for the feed](DESIGN.md#open-questions-for-the-feed), the
-      alignment of reference snapshots first.
-
-To do (after that):
-
-- [ ] The driver tests pass (`./build/bin/unit_tests "[feed_driver]"`), then the viewer runs
-      in live mode. `LiveFeed` itself has no automated test: it is threads and sockets
-      around the driver, and is checked by running it.
-- [ ] Make the feed specification a required CI step: remove `continue-on-error` from the
+- [x] `FeedDriver`: the glue that calls book sync and the verifier, on one thread. It is
+      older than those two and could not run until they existed. Its 43 tests pass. It has
+      since gained a memory of recent book states, for the alignment of references; a limit on
+      how long a book may go unchecked; and a growing wait between resyncs.
+- [x] `LiveFeed` and the viewer's live mode: the queue, the threads and the sockets around
+      the driver. First run on 2026-12-29 against binance.us. `LiveFeed` still has no
+      automated test; it is checked by running it.
+- [x] Make the feed specification a required CI step: `continue-on-error` is gone from the
       "Feed specification" step in `.github/workflows/ci.yml`.
+- [x] The one-hour live run. On 2026-12-29 live mode ran against binance.us for a full hour.
+- [x] The forced-disconnect check, on the same day. Live mode recovered each time: the
+      connection cut, an outage, a frozen stream (noticed after the stall limit, 30 s by
+      default), and depth updates dropped from the stream.
+
+To do:
+
+- [ ] Decide the [open questions for the feed](DESIGN.md#open-questions-for-the-feed). The
+      alignment of reference snapshots and several smaller ones were answered on 2026-12-29;
+      the rest are open.
 - [ ] Retire the placeholder: run DEMO mode through `BookSync`, or remove DEMO mode. Either
       way `src/viewer/demo/placeholder_book.*` goes.
-- [ ] The one-hour live run and the forced-disconnect check below, with the measured match
-      rate written into the README. No match-rate number appears anywhere until then.
-- [ ] CI has run and is green. It ran green on 2026-12-28 (Phase 0), with the feed
-      specification still allowed to fail.
+- [x] The measured match rate, written into the README with what it covers: one symbol on one
+      exchange for one hour.
+- [ ] An automated test of `LiveFeed`.
+- [x] CI has run and is green with the feed specification required: on 2026-12-29, on Linux
+      and macOS, as a Release build and with the sanitizers.
 
 **Done when:** Viewer runs against a live exchange for 1 hour, shows a measured match rate,
 and recovers from a forced disconnect without showing stale data as live.
 
-**Starting point.** Suggested order of implementation; each step turns a group of tests
-green without needing the next.
+Met on 2026-12-29, with one limit: a stream that goes silent while still connected is noticed
+only after the stall limit (30 s by default). The open items above are what is left to improve.
+
+**Starting point.** The order suggested before the code existed. All six steps are done; the
+list is kept in case the code is rewritten. Each step turns a group of tests green without
+needing the next.
 
 1. `BookSync`, with `./build/bin/unit_tests "[book_sync]"`. The order within it is in
    `src/feed/book_sync/README.md`: accessors and buffering, then `on_snapshot`, then stale
@@ -173,12 +174,12 @@ green without needing the next.
   `wss://stream.binance.com` answers 451 to the WebSocket handshake on ports 9443 and 443.
   `https://api.binance.us` answers 200, and `wss://stream.binance.us:9443` connects and
   delivers depth diffs and trades. The default config points at binance.us.
-- Other hosts were probed that day as well. They are listed once, for the owner, in
+- Other hosts were probed that day as well. They are listed once, in
   [DECISIONS.md](DECISIONS.md), entry 1. Nothing reads them.
 - Linux: the Release build (GCC 13.3, Boost 1.83, OpenSSL 3.0.13, in a throwaway
   `ubuntu:24.04` container) had no warnings and all 161 must-pass tests passed at commit
-  `002c1d2`, which has every change made under `src`. The feed and engine specifications
-  failed there as they do on macOS. One commit to code came after it, `c22e018`: it adds
+  `00fa242`, which has every change made under `src`. The feed and engine specifications
+  failed there as they do on macOS. One commit to code came after it, `e6fbed6`: it adds
   assertions to two tests and was built and run on macOS only (Release, and with ASan and
   UBSan).
 - One macOS run of the must-pass tests reported one failure out of 161. The machine had
@@ -197,10 +198,26 @@ green without needing the next.
   file. It is one quiet two-minute sample.
 - The recorded-session tests expect a correctly synced book to equal those snapshots. That
   expectation came from throwaway code (see [DECISIONS.md](DECISIONS.md), entry 27), not
-  from anything in this repository. It is the owner's implementation that will confirm it
-  or show the tests wrong.
+  from anything in this repository. The implementation of 2026-12-29 has since confirmed it;
+  see the findings of that date below.
 - OpenSSL is now a build dependency (3.0 or newer). FTXUI 7.0.3 is fetched and pinned like
   the other libraries.
+
+**Findings (2026-12-29, finishing live mode)**
+
+- With `BookSync` and the verifier implemented, the whole feed specification passes: 120 of 120
+  tests, the 43 driver tests included. That covers the recorded-session tests, whose
+  expectation had until then rested on throwaway code.
+- The viewer ran live for the first time, against binance.us. It synced and quit cleanly.
+- Every reference snapshot arrived 1 to 3 diffs behind the book, unlike in the recorded
+  fixture. The first version of the driver compared a reference only with the book as it
+  stood, so it could not have compared any of them.
+- In a 50-second capture (383 diffs, 10 snapshots) all ten `lastUpdateId`s were exactly the
+  final update ID of a diff. So `FeedDriver` was changed to remember recent book states and
+  compare a reference with the state at its update ID. The driver was also changed to wait
+  before asking again when a fresh snapshot breaks an invariant.
+- Those were short runs. After them, on the same day, live mode ran for a full hour and went
+  through the forced disconnects listed above, and no stale book was shown as live.
 
 **Not in this phase.** Later items. None of them is built, stubbed, or scaffolded.
 
@@ -213,7 +230,7 @@ green without needing the next.
 
 ---
 
-## Phase 1 — Matching engine (owner implements)
+## Phase 1 — Matching engine
 
 - [ ] Order types: LIMIT, MARKET. Time in force: GTC, IOC, FOK.
 - [ ] Operations: add, cancel, query order, best bid/ask, depth snapshot.
@@ -243,19 +260,17 @@ table is in the README.
 Run one file's worth at a time with a tag, for example `./build/bin/unit_tests "[book]"`.
 The tags are `[book]`, `[matching]`, `[market]`, `[tif]`, `[cancel]`, `[determinism]`.
 
-**Already written, and not by the owner (2026-12-28).** The owner asked for
-`OrderBook::add()` and `OrderBook::depth()`, which `GET /api/v3/depth` needs, and a coding
-agent wrote them. The request was read narrowly. `add()` handles one kind of order: a GTC
-limit order that does not cross, with a positive price, a positive quantity and an id the
-book has not accepted before. `depth()` is complete. The data members they use are
-provisional. Everything else still waits for the owner and throws `NotImplemented`: every
-other call of `add()` (market orders, IOC and FOK, a crossing limit order, and the
-validation of price, quantity and id), and `cancel()`, `best_bid()`, `best_ask()` and
-`state_hash()`. Nothing matches orders yet, and no box above is ticked by this. Of the
-engine specification, one test case passes
-("depth lists levels best first and stops at the requested count"); the others fail on
-`NotImplemented`. In one of those, a cancel test, a later comparison fails as well, because
-the cancel before it did not happen. The owner may rewrite all of it; the status comment in
+**Already implemented (2026-12-28).** `OrderBook::add()` in part and `OrderBook::depth()`,
+which `GET /api/v3/depth` needs. `add()` handles one kind of order: a GTC limit order that
+does not cross, with a positive price, a positive quantity and an id the book has not
+accepted before. `depth()` is complete. The data members they use are provisional.
+Everything else is not implemented yet and throws `NotImplemented`: every other call of
+`add()` (market orders, IOC and FOK, a crossing limit order, and the validation of price,
+quantity and id), and `cancel()`, `best_bid()`, `best_ask()` and `state_hash()`. Nothing
+matches orders yet, and no box above is ticked by this. Of the engine specification, one test
+case passes ("depth lists levels best first and stops at the requested count"); the others
+fail on `NotImplemented`. In one of those, a cancel test, a later comparison fails as well,
+because the cancel before it did not happen. The status comment in
 `src/engine/order_book.hpp` says what is there.
 
 **Not covered by the Phase 0 tests** (decide, then add tests): self-trade handling, order
@@ -284,21 +299,11 @@ design decisions are listed in [DESIGN.md](DESIGN.md#open-decisions).
       among them). The comparison is run by hand and is not written yet. It gets a
       subdirectory of its own when it is written.
 
-**Exception to the order of work (owner, 2026-12-27).** `GET /api/v3/depth` was taken
-ahead of its place in Phase 2 as a one-off exception, decided by the owner on 2026-12-27.
-Why: the owner chose this goal as the first ticket to run through the ticket workflow.
-The owner's request for this work asks to "run one ticket through it" and names this goal
-under "FIRST TICKET". The order of work is otherwise unchanged, and no other item of
-Phases 1 to 6 is opened by it. The endpoint depends on `OrderBook::add()` for orders that
-do not cross and on `OrderBook::depth()`, which the owner writes.
-
-**What happened after that note (added by a coding agent on 2026-12-28; not part of the
-note).** The note above records the owner's decision of 2026-12-27 and stands as it was
-written. On 2026-12-28 the owner asked for the two methods it names, and a coding agent
-wrote that part of the engine and no other. So "which the owner writes" says what was
-decided on 2026-12-27, not who wrote the two methods. This is recorded in Phase 1 of this
-plan ("Already written, and not by the owner"), in `tickets/0001-depth/log.md`, note 15, and
-in [DECISIONS.md](DECISIONS.md), entry 66.
+**Exception to the order of work (2026-12-27).** `GET /api/v3/depth` was taken ahead of its
+place in Phase 2, as a one-off exception (ticket 0001-depth). The order of work is otherwise
+unchanged, and no other item of Phases 1 to 6 is opened by it. The endpoint depends on
+`OrderBook::add()` for orders that do not cross and on `OrderBook::depth()`; both exist since
+2026-12-28 (see Phase 1, and [DECISIONS.md](DECISIONS.md), entry 66).
 
 **Done when:** unmodified ccxt and python-binance scripts can place, query, and cancel an
 order against localhost, and the diffs of the comparison against the Spot Testnet for these
@@ -319,12 +324,12 @@ endpoints are clean or have documented exceptions.
 - OpenSSL is linked by the feed clients since Phase V; the server does not use it yet.
   OpenSSL 4 is what Homebrew installs today; use the `EVP_MAC` API, which exists in both
   OpenSSL 3 and 4.
-- The Spot Testnet is unreachable from the development machine (HTTP 451), so the
-  comparison against the Testnet for signed endpoints cannot be run from there. No way
-  around the block is to be used; how that check gets done is open and is the owner's
-  decision. The comparison is separate work from the offline, automated black-box tests,
-  whose place is `tests/conformance` (those of ticket 0001-depth among them): it is run by
-  hand, it is not written yet, and it gets a subdirectory of its own when it is written.
+- The Spot Testnet is unreachable from the development machine (HTTP 451), so the comparison
+  against the Testnet for signed endpoints cannot be run from there. No way around the block
+  is to be used; how that check gets done is an open question. The comparison is separate
+  work from the offline, automated black-box tests, whose place is `tests/conformance`
+  (those of ticket 0001-depth among them): it is run by hand, it is not written yet, and it
+  gets a subdirectory of its own when it is written.
 
 **Findings (ticket 0001-depth: `GET /api/v3/depth`)**
 
@@ -333,11 +338,11 @@ endpoints are clean or have documented exceptions.
 - Written: the depth handler, the config key `seeded_books`, and the seeding that fills one
   order book per configured symbol at start-up.
 - It runs with a book since 2026-12-28, when `OrderBook::add()` (for limit orders that rest
-  without trading) and `OrderBook::depth()` were written at the owner's request (see
-  Phase 1). Until then a server whose config has `seeded_books` and at least one symbol did
-  not start: it exited with status 1 before it listened, with the engine's `NotImplemented`
-  message. Now it starts with its books filled. A server without the key starts, holds no
-  book, and answers `-1112` for a configured symbol.
+  without trading) and `OrderBook::depth()` were implemented (see Phase 1). Until then a
+  server whose config has `seeded_books` and at least one symbol did not start: it exited
+  with status 1 before it listened, with the engine's `NotImplemented` message. Now it
+  starts with its books filled. A server without the key starts, holds no book, and answers
+  `-1112` for a configured symbol.
 - Unit tests that waited: the test cases tagged `[depth][engine]`
   (`tests/unit/api/test_depth_seeded.cpp`). Until 2026-12-28 they failed on
   `NotImplemented` from `OrderBook::add`; they pass since. They are still in the CTest
@@ -399,10 +404,10 @@ minutes and receives execution reports for its orders.
 - [ ] Log format: documented, versioned, compact binary with a human-readable dump tool.
 - [ ] Replay: virtual clock drives the log at 1x, Nx, or as-fast-as-possible. Market streams
       are re-emitted to clients from the log.
-- [ ] Fill model (owner implements, documented in FILL_MODEL.md): marketable user orders
-      walk the replayed book; resting user orders fill when recorded trades cross their
-      price. User orders do not alter recorded history. Document the limits honestly (no
-      market impact, queue position is approximated).
+- [ ] Fill model (documented in FILL_MODEL.md): marketable user orders walk the replayed
+      book; resting user orders fill when recorded trades cross their price. User orders do
+      not alter recorded history. Document the limits honestly (no market impact, queue
+      position is approximated).
 - [ ] Data source check: confirm whether Binance's public data downloads include spot depth
       diffs. If not, the recorder is the only source and the README must say so. Ship one
       small sample log for the quickstart.

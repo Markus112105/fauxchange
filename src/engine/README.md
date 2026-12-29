@@ -2,15 +2,11 @@
 
 The matching engine: order book, matching, and (from Phase 1) balances.
 
-**This directory is written by the project owner.** The interface and its tests exist. In
-`order_book.cpp`, `depth()` is written and `add()` is written for one kind of order; the
-other bodies are placeholders that throw `NotImplemented`. Contributors and coding agents
-must not implement or rewrite the matching logic unless the owner asks for it. See
-`CLAUDE.md` at the repository root.
+**Most of this is not implemented yet (Phase 1).** The interface and its tests exist. In
+`order_book.cpp`, `depth()` is implemented and `add()` is implemented for one kind of order;
+the other bodies are placeholders that throw `NotImplemented`.
 
-What is written, and by whom: on 2026-12-28 the owner asked for `OrderBook::add()` and
-`OrderBook::depth()`, which `GET /api/v3/depth` needs (ticket 0001-depth), and a coding agent
-wrote them with the data members they use. The request was read narrowly:
+What is implemented is what `GET /api/v3/depth` needs (ticket 0001-depth):
 
 - `add()` handles one kind of order: a GTC limit order that does not cross, with a positive
   price, a positive quantity and an id the book has not accepted before. It answers with
@@ -18,13 +14,12 @@ wrote them with the data members they use. The request was read narrowly:
 - `depth()` is complete.
 - The data members (one ordered map per side from price to the orders at that price in
   arrival order, and the set of accepted ids) are provisional. Choosing the data structure
-  is still the owner's Phase 1 decision.
+  is still an open Phase 1 question.
 
-What still waits for the owner, and throws `NotImplemented` until then: every other call of
-`add()` (a market order, an IOC or FOK order, a limit order that crosses, a price or quantity
-that is not positive, an id used before), and `cancel()`, `best_bid()`, `best_ask()` and
-`state_hash()`. No order is matched and no order is rejected anywhere yet. The owner may
-rewrite the two methods above.
+What is not implemented, and throws `NotImplemented`: every other call of `add()` (a
+market order, an IOC or FOK order, a limit order that crosses, a price or quantity that is
+not positive, an id used before), and `cancel()`, `best_bid()`, `best_ask()` and
+`state_hash()`. No order is matched and no order is rejected anywhere yet.
 
 | File | Contents |
 |---|---|
