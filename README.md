@@ -100,17 +100,13 @@ This connects to the configured exchange. See `./build/bin/capture --help`.
 ### Tests
 
 ```sh
-ctest --test-dir build -LE "engine|feedspec" --output-on-failure   # everything that must pass today
-ctest --test-dir build -L feedspec                                 # book sync and verifier specification
-ctest --test-dir build -L engine                                   # matching engine specification
+ctest --test-dir build -LE "engine|feedspec" --output-on-failure
 ```
 
-The last two fail on purpose. Almost every test in them describes code that is not written
-yet and fails with a `TODO` message that says so. The exceptions are under the `engine`
-label. It also holds the unit tests of `GET /api/v3/depth` that need a seeded order book (see
-below), and those pass: the two engine methods they go through, `OrderBook::add()` for limit
-orders that rest without trading and `OrderBook::depth()`, exist. The one test of the engine
-specification that needs nothing but those two passes as well.
+This must pass. The labels it leaves out, `feedspec` (book sync and the verifier) and
+`engine` (the matching engine), are expected to fail: they specify code that is not written
+yet. To run one, use `ctest --test-dir build -L feedspec` or `-L engine`. A few tests under
+`engine` do pass; [MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md#tests) says which and why.
 
 ## How it is meant to work
 
@@ -145,54 +141,44 @@ unmodified.
 - **Fault injection** on top of both: latency, dropped WebSocket messages, disconnects,
   rate-limit errors, sequence gaps.
 
-What exists of it today is a server skeleton: `./build/bin/fauxchange --config
-config/fauxchange.example.jsonc` answers `GET /api/v3/ping` and `GET /api/v3/time`, and
-ccxt 4.5.97 and python-binance 1.0.38 can call both with only the base URL changed. There is
-no matching engine, no orders, no balances, and no market data. The viewer does not connect
-to it.
+What exists today is a small REST server. It answers `GET /api/v3/ping`, `GET /api/v3/time`,
+and `GET /api/v3/depth` from order books it generates at start-up. There is no matching
+engine, no orders, no balances, and no market data. The viewer does not connect to it.
 
-The server also has a handler for `GET /api/v3/depth`, an order book snapshot for one
-symbol. It serves books that the server builds at start-up from the `seeded_books` key of its
-config file: an integer seed, from which the same books are built on every run. The command
-that starts a server with seeded books is:
+Start it with generated ("seeded") books:
 
 ```sh
 ./build/bin/fauxchange --config config/fauxchange.seeded.example.jsonc
 ```
 
-That command starts a server that answers `GET /api/v3/depth?symbol=BTCUSDT` with the seeded
-book. The books are filled through `OrderBook::add()` and read through `OrderBook::depth()`,
-two methods of the matching engine. Both exist for exactly this: `add()` takes a limit order
-that rests without trading, which is what every seed order is, and stops with a `TODO`
-message on every other kind of order. Nothing matches orders yet; the rest of the engine is
-the project owner's to write (`src/engine/README.md` says what is written and by whom). Without
-the key the server starts, holds no order book, and answers a depth request for a configured
-symbol with error `-1112`, "No orders on book for symbol."
+Then, in another terminal:
 
-Client-library tests for that skeleton (needs Python 3):
+```sh
+curl "http://127.0.0.1:8080/api/v3/depth?symbol=BTCUSDT&limit=5"
+```
+
+The books come from the `seeded_books` key of the config file and are the same on every run.
+Without that key, a depth request for a configured symbol gets error `-1112`.
+[MOCK_EXCHANGE.md](docs/MOCK_EXCHANGE.md) has the details: how the books are built, what is
+written of the engine, and which client libraries have been tried.
+
+The server's tests need Python 3. The first `pytest` command runs real client libraries
+against it, the second plain HTTP requests:
 
 ```sh
 python3 -m venv tests/compat/.venv
 tests/compat/.venv/bin/pip install -r tests/compat/requirements.txt
 tests/compat/.venv/bin/python -m pytest tests/compat -v
-```
-
-Black-box tests of the server over plain HTTP, written from each ticket's spec, run in the
-same Python environment:
-
-```sh
 tests/compat/.venv/bin/python -m pytest tests/conformance -v
 ```
-
-In both directories the tests marked `waits_for_engine` need a seeded order book, which a
-server can build now that `OrderBook::add()` and `OrderBook::depth()` exist; add
-`-m "not waits_for_engine"` to either command to run only the tests that need no seeded book.
 
 ## Documentation
 
 - [Roadmap](docs/PLAN.md): the phases, and how each one is judged done
 - [Design](docs/DESIGN.md): architecture rules, the feed's threading rule, decisions, and
   open questions
+- [Mock exchange](docs/MOCK_EXCHANGE.md): what the server does today, its seeded books, and
+  its tests
 - [Compatibility](docs/COMPATIBILITY.md): which exchange endpoints the feed reads, which
   endpoints the mock exchange implements, and what has not been verified
 - [Decisions](docs/DECISIONS.md): judgment calls made while building, each with its reason
