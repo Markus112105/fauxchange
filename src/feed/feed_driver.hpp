@@ -74,6 +74,13 @@ class FeedDriver {
   /// the new book breaks an invariant at once: such a snapshot could not be used either.
   static constexpr Duration kSnapshotRetryDelay = std::chrono::seconds(1);
   static constexpr Duration kSnapshotRetryMax = std::chrono::seconds(60);
+  /// How long the second resync since the last check that passed waits. The first starts at
+  /// once, and each one after the second waits twice as long as the one before, up to
+  /// kResyncMax. Only a check that passes sets this back: a sync shows that a snapshot could
+  /// be joined to the stream, not that the book is right, and a fault that returns after every
+  /// sync would otherwise cost a full snapshot each time.
+  static constexpr Duration kResyncDelay = std::chrono::seconds(1);
+  static constexpr Duration kResyncMax = std::chrono::seconds(60);
   /// The least time between two resyncs asked for by the user. A resync costs a full
   /// snapshot, and a held-down key asks many times a second.
   static constexpr Duration kRequestedResyncSpacing = std::chrono::seconds(10);
@@ -98,10 +105,12 @@ class FeedDriver {
   struct Pacing {
     /// The exchange asked to be left alone until then. Zero when it has not.
     Timestamp rest_blocked_until;
-    /// No sync snapshot is asked for before then: the retry wait in progress, if any.
+    /// No sync snapshot is asked for before then: the later of the waits in progress, if any.
     Timestamp next_sync_request_at;
     /// How long the next failed sync snapshot waits before its retry.
     Duration retry_delay = kSnapshotRetryDelay;
+    /// How long the next resync after a loss of trust waits. Zero after a check has passed.
+    Duration resync_delay{0};
     /// When the user last had a resync carried out, for kRequestedResyncSpacing.
     std::optional<Timestamp> last_requested_resync_at;
   };
@@ -109,7 +118,8 @@ class FeedDriver {
   FeedDriver(const FeedConfig& config, std::string symbol);
 
   [[nodiscard]] Pacing pacing() const noexcept {
-    return {rest_blocked_until_, next_sync_request_at_, retry_delay_, last_requested_resync_at_};
+    return {rest_blocked_until_, next_sync_request_at_, retry_delay_, resync_delay_,
+            last_requested_resync_at_};
   }
   /// Takes over another driver's pacing. Meant to be called before the first event. Each
   /// limit ends up the stricter of this driver's own and the one handed over.
@@ -158,13 +168,15 @@ class FeedDriver {
 
   void lose_trust(SyncEvent event, DesyncCause cause, Timestamp at);
   void distrust_stream(DesyncCause cause, Timestamp at);
-  void start_over(Timestamp at);
+  void start_over();
   void forget_old_book();
   void remember_book();
   void record_state(const DepthDiff& diff);
   void maybe_request_sync(Timestamp at, DriverActions& actions);
+  void hold_sync_until(Timestamp until);
   void retry_sync_later(Timestamp at);
-  void check_invariants(Timestamp at);
+  void resync_later(Timestamp at);
+  bool breaks_invariant(Timestamp at);
   void consider_reference(const DepthSnapshot& reference, Timestamp at);
   void compare(PastBooks::iterator state, const DepthSnapshot& reference, Timestamp at);
   void prune_ghost(PastBooks::iterator state, const GhostLevel& ghost);
@@ -187,6 +199,7 @@ class FeedDriver {
   Timestamp last_message_at_;
   bool stall_reported_ = false;
   Duration retry_delay_ = kSnapshotRetryDelay;
+  Duration resync_delay_{0};
   // Whether the latest comparison was of the book now being followed, not of one that a resync
   // has replaced since. The state compared may be some diffs old; the sample's update ID says
   // which one it was.

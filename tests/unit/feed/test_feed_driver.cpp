@@ -553,6 +553,190 @@ TEST_CASE("driver: snapshots that break an invariant are asked for less and less
   break_and_expect_retry_after(std::chrono::seconds(1));
 }
 
+namespace {
+
+// A driver on a stream that is healthy except for the gaps a test puts in it.
+struct GappyStream {
+  FeedDriver driver{test_config(), "TESTUSDT"};
+  Timestamp now = kStart;
+  std::uint64_t id = 500;
+
+  GappyStream() {
+    static_cast<void>(driver.on_connected(now));
+    answer(only_request(driver.on_diff(diff_to(id, {}, {}), now)));
+  }
+
+  // Answers a request with a snapshot that agrees with the stream.
+  void answer(const SnapshotRequest& request) {
+    static_cast<void>(driver.on_snapshot(
+        request.id, {id, {level("100.00", "1.0")}, {level("101.00", "1.0")}}, now));
+    REQUIRE(driver.view(10, now).trustworthy);
+  }
+
+  DriverActions gap() {
+    id += 5;
+    return driver.on_diff(diff_to(id, {}, {}), now);
+  }
+
+  void pass_a_check() {
+    now = now + std::chrono::seconds(10);
+    answer(only_request(driver.on_tick(now)));
+    REQUIRE(driver.view(10, now).match->passed);
+  }
+
+  // Ticks until `wait` is over and answers the request that must come then, not before.
+  void expect_resync_after(std::chrono::seconds wait) {
+    CAPTURE(wait.count());
+    CHECK_FALSE(driver.view(10, now).trustworthy);
+    CHECK(driver.on_tick(now + (wait - std::chrono::milliseconds(1))).snapshot_requests.empty());
+    now = now + wait;
+    answer(only_request(driver.on_tick(now)));
+  }
+};
+
+}  // namespace
+
+TEST_CASE("driver: a fault that returns after every sync is resynced less and less often",
+          "[feed_driver][feedspec]") {
+  // Each sync works, so the retry wait for failed snapshots never grows. What is missing is a
+  // check that passed: until there is one, each resync waits longer than the one before.
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+
+  stream.answer(only_request(stream.gap()));  // the first is free
+  CHECK(stream.gap().snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(1));
+  CHECK(stream.gap().snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(2));
+
+  SECTION("whatever the fault is") {
+    // Now a diff that crosses the book.
+    ++stream.id;
+    CHECK(driver.on_diff(diff_to(stream.id, {level("105.00", "1.0")}, {}), stream.now)
+              .snapshot_requests.empty());
+    static_cast<void>(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now));
+    stream.expect_resync_after(std::chrono::seconds(4));
+
+    // And a check that fails.
+    stream.now = stream.now + std::chrono::seconds(10);
+    const SnapshotRequest check = only_request(driver.on_tick(stream.now));
+    static_cast<void>(driver.on_snapshot(
+        check.id, {stream.id, {level("100.00", "9.0")}, {level("101.00", "1.0")}}, stream.now));
+    CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(8));
+  }
+  SECTION("up to a minute") {
+    for (const int wait : {4, 8, 16, 32, 60, 60}) {
+      static_cast<void>(stream.gap());
+      driver.on_trade(a_trade(1), stream.now + std::chrono::seconds(wait / 2));
+      driver.on_trade(a_trade(2), stream.now + std::chrono::seconds(wait - 1));
+      stream.expect_resync_after(std::chrono::seconds(wait));
+    }
+  }
+  SECTION("until a check has passed") {
+    stream.pass_a_check();
+    stream.answer(only_request(stream.gap()));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(1));
+  }
+  SECTION("a new connection neither ends the wait nor starts the count again") {
+    static_cast<void>(stream.gap());  // the next request is 4 s from now
+    static_cast<void>(driver.on_disconnected(stream.now, "reset"));
+    static_cast<void>(driver.on_connected(stream.now));
+    CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(4));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(8));
+  }
+  SECTION("a resync asked for by the user starts at once and leaves the count alone") {
+    static_cast<void>(driver.request_resync(stream.now));
+    stream.answer(only_request(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now)));
+    CHECK(stream.gap().snapshot_requests.empty());
+    stream.expect_resync_after(std::chrono::seconds(4));
+  }
+}
+
+TEST_CASE("driver: a book lost over its checks waits its turn after the reconnect too",
+          "[feed_driver][feedspec]") {
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+  stream.answer(only_request(stream.gap()));  // the free one
+
+  stream.now = stream.now + std::chrono::seconds(10);
+  const SnapshotRequest check = only_request(driver.on_tick(stream.now));
+  static_cast<void>(driver.on_snapshot(check.id, {stream.id + 50, {}, {}}, stream.now));
+  stream.now = stream.now + std::chrono::seconds(10);
+  REQUIRE(driver.on_tick(stream.now).reconnect_reason == "depth updates stopped");
+
+  static_cast<void>(driver.on_disconnected(stream.now, "depth updates stopped"));
+  static_cast<void>(driver.on_connected(stream.now));
+  CHECK(driver.on_diff(diff_to(++stream.id, {}, {}), stream.now).snapshot_requests.empty());
+  stream.expect_resync_after(std::chrono::seconds(1));
+}
+
+TEST_CASE("driver: of the waits before a sync snapshot the longest counts",
+          "[feed_driver][feedspec]") {
+  GappyStream stream;
+  FeedDriver& driver = stream.driver;
+  stream.answer(only_request(stream.gap()));
+  for (const int wait : {1, 2, 4}) {
+    static_cast<void>(stream.gap());
+    stream.expect_resync_after(std::chrono::seconds(wait));
+  }
+
+  SECTION("a failed snapshot does not shorten a resync wait") {
+    // The wait is taken over while a request is out, and then that request fails.
+    static_cast<void>(stream.gap());
+    FeedDriver::Pacing pacing = driver.pacing();
+    REQUIRE(pacing.next_sync_request_at == stream.now + std::chrono::seconds(8));
+    FeedDriver next(test_config(), "TESTUSDT");
+    static_cast<void>(next.on_connected(stream.now));
+    const SnapshotRequest out = only_request(next.on_diff(diff_to(1, {}, {}), stream.now));
+    next.inherit(pacing);
+    static_cast<void>(
+        next.on_snapshot_failed(out.id, "timed out", false, std::chrono::seconds(0), stream.now));
+    CHECK(next.pacing().next_sync_request_at == stream.now + std::chrono::seconds(8));
+  }
+  SECTION("a resync wait does not shorten a pause the exchange asked for") {
+    driver.block_rest_until(stream.now + std::chrono::seconds(20));
+    CHECK(stream.gap().snapshot_requests.empty());
+    CHECK(driver.on_tick(stream.now + std::chrono::seconds(19)).snapshot_requests.empty());
+    CHECK(driver.on_tick(stream.now + std::chrono::seconds(20)).snapshot_requests.size() == 1);
+  }
+}
+
+TEST_CASE("driver pacing: the wait between resyncs is handed on, and never loosened", "[pacing]") {
+  FeedDriver first(test_config(), "TESTUSDT");
+  CHECK(first.pacing().resync_delay == std::chrono::seconds(0));
+
+  FeedDriver::Pacing learned;
+  learned.resync_delay = std::chrono::seconds(8);
+  first.inherit(learned);
+  FeedDriver second(test_config(), "OTHERUSDT");
+  second.inherit(first.pacing());
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(8));
+
+  second.inherit(FeedDriver::Pacing{});
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(8));
+  learned.resync_delay = std::chrono::seconds(32);
+  second.inherit(learned);
+  CHECK(second.pacing().resync_delay == std::chrono::seconds(32));
+}
+
+TEST_CASE("driver: a switch of symbol does not start the count of resyncs again",
+          "[feed_driver][feedspec]") {
+  GappyStream old_symbol;
+  old_symbol.answer(only_request(old_symbol.gap()));
+  static_cast<void>(old_symbol.gap());
+  old_symbol.expect_resync_after(std::chrono::seconds(1));
+
+  GappyStream new_symbol;
+  new_symbol.now = old_symbol.now;
+  new_symbol.driver.inherit(old_symbol.driver.pacing());
+  CHECK(new_symbol.gap().snapshot_requests.empty());
+  new_symbol.expect_resync_after(std::chrono::seconds(2));
+}
+
 // ---------------------------------------------------------------------------------------
 // Losing trust and getting it back
 // ---------------------------------------------------------------------------------------
