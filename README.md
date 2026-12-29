@@ -1,5 +1,7 @@
 # fauxchange
 
+[![CI](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Markus112105/fauxchange/actions/workflows/ci.yml)
+
 A terminal order-book viewer, in progress. The goal: follow a live crypto exchange's public
 feed, check the local book against the exchange, and never show a stale book as if it were
 live. Today it replays a recording; live mode is not finished.
@@ -194,6 +196,11 @@ server can build now that `OrderBook::add()` and `OrderBook::depth()` exist; add
   endpoints the mock exchange implements, and what has not been verified
 - [Decisions](docs/DECISIONS.md): judgment calls made while building, each with its reason
 - [Fill model](docs/FILL_MODEL.md): how replay is planned to fill orders, and its limits
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Some parts of the code are reserved for the project
+owner. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
